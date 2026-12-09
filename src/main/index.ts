@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AnswerDepth, HeliosEvents, MemoryEntry, MemoryKind, ProviderCheck, ProviderId, Settings } from '../shared/types'
 import { HeliosCore, type Emit } from './kern/core'
+import { sanitizeAnswer } from './kern/antworten'
 import { ClaudeCodeProvider, cleanEnv, findClaude } from './gehirn/claudeCode'
 import { GeminiProvider, listGeminiModels } from './gehirn/gemini'
 import { SecretStore } from './speicher/secrets'
@@ -57,14 +58,25 @@ async function boot(): Promise<void> {
     return next
   })
   handle('project:add', (name: string) => core.addProject(String(name)))
+  handle('project:get', (id: string) => core.projectInfo(String(id)))
+  handle('project:toggleTask', (id: string, nr: number, done: boolean) => core.toggleTask(String(id), Number(nr), done === true))
+  handle('project:addTask', (id: string, text: string, due?: string) =>
+    core.addTask(String(id), String(text ?? ''), typeof due === 'string' && due ? due : undefined))
+  handle('project:setGoal', (id: string, goal: string, due: string | null) =>
+    core.setProjectGoal(String(id), String(goal ?? ''), typeof due === 'string' && due ? due : null))
+  handle('learn:due', () => core.dueCards())
 
   handle('chat:create', (projectId?: string) => core.createChat(projectId))
   handle('chat:list', () => core.listChats())
   handle('chat:get', (id: string) => core.getChat(String(id)))
   handle('chat:send', (id: string, text: string, depth: AnswerDepth) => core.send(String(id), String(text ?? ''), depthOf(depth)))
   handle('chat:cancel', () => core.cancel())
-  handle('chat:confirmTool', (id: string, accept: boolean) => core.answerConfirm(String(id), accept === true))
-  handle('chat:pendingConfirm', () => core.pendingConfirm())
+  handle('chat:answer', (id: string, answer: unknown) => {
+    const a = sanitizeAnswer(answer)
+    if (a) core.answerInteraction(String(id), a)
+  })
+  handle('chat:pendingInteraction', () => core.pendingInteraction())
+  handle('chat:setLearnMode', (id: string, on: boolean) => core.setLearnMode(String(id), on === true))
   handle('chat:consentGemini', (id: string) => core.consentGemini(String(id)))
   handle('chat:respondProposal', (chatId: string, messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) =>
     core.respondProposal(String(chatId), String(messageId), String(proposalId), Boolean(accept), kind === 'fakten' ? 'fakten' : 'vorlieben'))

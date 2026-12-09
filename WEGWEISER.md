@@ -14,10 +14,14 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Avatar (Kern, Ringe, Partikel) | `avatar/Avatar.tsx`, `avatar/avatar.css` |
 | Texte unter dem Avatar („bereit“, „denkt nach“ …) | `avatar/Avatar.tsx` (STATE_LABEL) |
 | Obere Leiste (Gehirn-Schalter, Abo-Anzeige) | `leisten/TopBar.tsx`, `leisten/leisten.css` |
-| Linke Leiste (Projekte, Verlauf, Werkzeuge) | `leisten/Sidebar.tsx`, `leisten/leisten.css` |
+| Linke Leiste (Projekte, Lernen, Verlauf, Werkzeuge) | `leisten/Sidebar.tsx`, `leisten/leisten.css` |
 | Rechte Leiste (Protokoll, Gedächtnis) | `leisten/RightPanel.tsx`, `leisten/leisten.css` |
 | Chat-Darstellung, [+]/[++], Eingabezeile | `chat/ChatView.tsx`, `chat/chat.css` |
 | Werkzeugzeilen und rote Bestätigungsbox | `chat/ChatView.tsx` (Steps, ToolConfirmBox), `chat/chat.css` |
+| Plan-Checkliste und Plan-Freigabe | `planung/PlanBox.tsx`, `planung/planung.css` |
+| Quiz-Box und Karteikarten | `lernen/Quiz.tsx`, `lernen/Karteikarten.tsx`, `lernen/lernen.css` |
+| Projektseite (Ziel, Aufgaben, Notizen) | `projekte/ProjectView.tsx`, `projekte/projekte.css` |
+| Tastenkürzel der Boxen (j/n, a–d, Leertaste) | `hilfen/tasten.ts` und die jeweilige Box |
 | Wie Antworten formatiert werden (fett, Listen, [sicher]) | `chat/richText.tsx` |
 | Einstellungen-Fenster | `einstellungen/SettingsView.tsx`, `einstellungen/SettingsParts.tsx` |
 | Einrichtungsassistent beim ersten Start | `einstellungen/SetupView.tsx` |
@@ -45,8 +49,16 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Werkzeuge: welche es gibt, neues hinzufügen | `werkzeuge/index.ts` |
 | Was gesperrt ist, wann Helios nachfragt (Dateien) | `werkzeuge/dateien.ts` |
 | Code und Terminal: Zeitlimits, Arbeitsordner | `werkzeuge/ausfuehren.ts` |
-| Schrittgrenze (15), Anzeige der Schritte | `werkzeuge/runner.ts` |
+| Schrittgrenze (15, mit Nachfrage bis 60), Anzeige der Schritte | `werkzeuge/runner.ts` |
 | Regeln für Werkzeuge im Prompt | `persoenlichkeit/personality.ts` (TOOL_RULES) |
+| Ab wann ein Plan freigegeben werden muss (5 Schritte) | `planung/plan.ts` (PLAN_APPROVAL_STEPS) |
+| Regeln für Planung, Lernpläne, Quiz, Karteikarten | `persoenlichkeit/personality.ts` (PLAN_RULES, PROJECT_RULES) |
+| Verhalten im Erklär-Modus | `persoenlichkeit/personality.ts` (LEARN_MODE_RULES) |
+| Format der Projektnotiz (Ziel, Termin, Aufgaben) | `projekte/projektdatei.ts` |
+| Projekt-Werkzeuge | `projekte/werkzeuge.ts` |
+| Karteikarten: Abstände des Leitner-Systems | `lernen/karteikarten.ts` (INTERVALS) |
+| Quiz- und Karteikarten-Werkzeuge, Quiz-Ergebnisse | `lernen/werkzeuge.ts`, `lernen/lernen.ts` |
+| Warten auf deine Eingabe (Bestätigung, Plan, Quiz, Karten) | `kern/core.ts` (interact) |
 
 ## Gemeinsam und Tests
 
@@ -54,7 +66,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 |---|---|
 | Datentypen (Einstellungen, Chat, Nachricht) | `src/shared/types.ts` |
 | Neue Funktion für die Oberfläche freigeben | `src/preload/index.ts` und `src/main/index.ts` |
-| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts` |
+| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts`, `tests/stufe3.test.ts` |
 | Live-Test mit echtem Claude Code (kostet etwas Abo) | `HELIOS_LIVE=1 npx vitest run tests/live.test.ts` |
 
 ## Stufen

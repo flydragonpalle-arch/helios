@@ -3,8 +3,8 @@
 
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
-  AnswerDepth, Chat, ChatSummary, DetectedVault, HeliosEvents, LogEntry, MemoryEntry, MemoryKind,
-  ProviderCheck, ProviderId, SendResult, Settings, ToolConfirm, VaultStatus
+  AnswerDepth, Chat, ChatSummary, DetectedVault, HeliosEvents, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind,
+  ProjectInfo, ProviderCheck, ProviderId, SendResult, Settings, VaultStatus
 } from '../shared/types'
 
 const call = <R>(name: string, ...args: unknown[]): Promise<R> => ipcRenderer.invoke(`helios:${name}`, ...args)
@@ -15,7 +15,14 @@ const api = {
     update: (patch: Partial<Settings>) => call<Settings>('settings:update', patch)
   },
   projects: {
-    add: (name: string) => call<Settings>('project:add', name)
+    add: (name: string) => call<Settings>('project:add', name),
+    get: (id: string) => call<ProjectInfo>('project:get', id),
+    toggleTask: (id: string, nr: number, done: boolean) => call<ProjectInfo>('project:toggleTask', id, nr, done),
+    addTask: (id: string, text: string, due?: string) => call<ProjectInfo>('project:addTask', id, text, due),
+    setGoal: (id: string, goal: string, due: string | null) => call<ProjectInfo>('project:setGoal', id, goal, due)
+  },
+  learn: {
+    due: () => call<number>('learn:due')
   },
   chats: {
     create: (projectId?: string) => call<Chat>('chat:create', projectId),
@@ -23,8 +30,9 @@ const api = {
     get: (id: string) => call<Chat | null>('chat:get', id),
     send: (id: string, text: string, depth: AnswerDepth = 'normal') => call<SendResult>('chat:send', id, text, depth),
     cancel: () => call<void>('chat:cancel'),
-    confirmTool: (id: string, accept: boolean) => call<void>('chat:confirmTool', id, accept),
-    pendingConfirm: () => call<ToolConfirm | null>('chat:pendingConfirm'),
+    answer: (id: string, answer: InteractionAnswer) => call<void>('chat:answer', id, answer),
+    pendingInteraction: () => call<Interaction | null>('chat:pendingInteraction'),
+    setLearnMode: (id: string, on: boolean) => call<Chat>('chat:setLearnMode', id, on),
     consentGemini: (id: string) => call<void>('chat:consentGemini', id),
     respondProposal: (chatId: string, messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) =>
       call<Chat>('chat:respondProposal', chatId, messageId, proposalId, accept, kind)

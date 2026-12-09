@@ -1,6 +1,6 @@
 // Gemeinsame Typen der Werkzeuge.
 
-import type { LogLevel } from '../../shared/types'
+import type { Interaction, InteractionAnswer, LogLevel } from '../../shared/types'
 
 /** Was eine Bestätigung (Stufe Gelb) dem Nutzer zeigt. */
 export interface ConfirmRequest {
@@ -23,13 +23,24 @@ export interface ToolContext {
   blockedDirs: string[]
   /** Fragt den Nutzer (rote Box mit [j]/[n]). true = erlaubt. */
   confirm(req: ConfirmRequest): Promise<boolean>
+  /** Wartet auf eine Eingabe im Chat (Plan-Freigabe, Quiz, Karteikarten). */
+  interact<K extends InteractionRequest['kind']>(req: Extract<InteractionRequest, { kind: K }>): Promise<Extract<InteractionAnswer, { kind: K }>>
   log(level: LogLevel, text: string): void
 }
 
-/** JSON-Schema der Parameter (vereinfachte Form, wie sie MCP und Gemini verstehen). */
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+/** Eine Interaktion, bevor der Kern ihr eine ID gibt. */
+export type InteractionRequest = DistributiveOmit<Interaction, 'id' | 'chatId'>
+
+/** JSON-Schema eines Parameters (vereinfachte Form, wie sie MCP und Gemini verstehen). */
+export type ParamProp =
+  | { type: 'string' | 'number' | 'integer' | 'boolean'; description?: string; enum?: string[] }
+  | { type: 'array'; description?: string; items: ParamProp }
+  | { type: 'object'; description?: string; properties: Record<string, ParamProp>; required: string[] }
+
 export interface ParamSchema {
   type: 'object'
-  properties: Record<string, { type: 'string' | 'number' | 'integer' | 'boolean'; description: string; enum?: string[] }>
+  properties: Record<string, ParamProp>
   required: string[]
 }
 
@@ -40,6 +51,8 @@ export interface ToolDef {
   short: string
   description: string
   parameters: ParamSchema
+  /** Verwaltungs-Werkzeug (Plan, Quiz): zählt nicht als Schritt und erscheint nicht als Schrittzeile. */
+  meta?: boolean
   /** Beschriftung des Schritts im Chat, z. B. den Pfad oder die Suchanfrage. */
   label(args: Record<string, unknown>): string
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<string>
@@ -58,4 +71,26 @@ export function str(args: Record<string, unknown>, key: string, required = true)
   if (typeof v === 'number') return String(v)
   if (required) throw new Error(`Parameter "${key}" fehlt`)
   return ''
+}
+
+export function num(args: Record<string, unknown>, key: string, required = true): number | undefined {
+  const v = args[key]
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+  if (Number.isFinite(n)) return n
+  if (required) throw new Error(`Parameter "${key}" fehlt oder ist keine Zahl`)
+  return undefined
+}
+
+/** Liste von Objekten aus den Argumenten (manche Modelle schicken sie als JSON-Text). */
+export function list(args: Record<string, unknown>, key: string): Record<string, unknown>[] {
+  let v = args[key]
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v)
+    } catch {
+      throw new Error(`Parameter "${key}" muss eine Liste sein`)
+    }
+  }
+  if (!Array.isArray(v)) throw new Error(`Parameter "${key}" muss eine Liste sein`)
+  return v.map((x) => (typeof x === 'string' ? { text: x } : (x ?? {}) as Record<string, unknown>))
 }

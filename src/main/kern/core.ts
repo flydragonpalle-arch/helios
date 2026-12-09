@@ -3,8 +3,8 @@
 
 import { randomUUID } from 'node:crypto'
 import type {
-  AgentState, AnswerDepth, Chat, ChatMessage, ChatSummary, HeliosEvents, LogEntry, LogLevel,
-  MemoryEntry, MemoryKind, Project, ProviderId, SendResult, Settings, ToolConfirm, ToolStep
+  AgentState, AnswerDepth, Chat, ChatMessage, ChatSummary, HeliosEvents, Interaction, InteractionAnswer, LogEntry, LogLevel,
+  MemoryEntry, MemoryKind, Project, ProjectInfo, ProviderId, SendResult, Settings, ToolStep
 } from '../../shared/types'
 import { extractProposals, hidePartialMarker } from '../gedaechtnis/markers'
 import { addMemoryLine, editMemoryLine, looksSensitive } from '../gedaechtnis/memory'
@@ -13,8 +13,14 @@ import { buildSystemPrompt, conversationFor } from '../persoenlichkeit/prompt'
 import { ProviderError, type Provider } from '../gehirn/types'
 import type { ChatStore, SettingsStore } from '../speicher/store'
 import type { VaultService } from '../obsidian/vault'
-import { baseTools, ToolRunner, type ConfirmRequest, type ToolContext } from '../werkzeuge'
+import { baseTools, ToolRunner, type InteractionRequest, type ToolContext } from '../werkzeuge'
 import type { HeliosMcpServer } from '../werkzeuge/mcpServer'
+import { PlanTracker, planTools } from '../planung/plan'
+import { ProjectFiles } from '../projekte/projekte'
+import { isoDay } from '../projekte/projektdatei'
+import { projectBrief, projectTools } from '../projekte/werkzeuge'
+import { LearnFiles } from '../lernen/lernen'
+import { QuizSession, learnTools } from '../lernen/werkzeuge'
 
 /** Wo Werkzeuge laufen dürfen. Ohne diese Angabe antwortet Helios ohne Werkzeuge. */
 export interface ToolEnvironment {
@@ -36,8 +42,10 @@ const DEPTH_LABEL: Record<AnswerDepth, string> = { normal: '', more: '[+] mehr D
 export class HeliosCore {
   private busy: AbortController | null = null
   private readonly logs: LogEntry[] = []
-  private pending: { confirm: ToolConfirm; done: (ok: boolean) => void } | null = null
-  private confirmChain: Promise<unknown> = Promise.resolve()
+  private pending: { interaction: Interaction; done: (a: InteractionAnswer) => void } | null = null
+  private interactChain: Promise<unknown> = Promise.resolve()
+  readonly projectFiles: ProjectFiles
+  readonly learnFiles: LearnFiles
 
   constructor(
     private readonly settings: SettingsStore,
@@ -47,7 +55,10 @@ export class HeliosCore {
     private readonly emit: Emit,
     private readonly now: () => Date = () => new Date(),
     private readonly toolEnv?: ToolEnvironment
-  ) {}
+  ) {
+    this.projectFiles = new ProjectFiles(vault, () => this.vaultReady())
+    this.learnFiles = new LearnFiles(vault, () => this.vaultReady())
+  }
 
   // ---------- Protokoll ----------
 
@@ -77,19 +88,69 @@ export class HeliosCore {
   // ---------- Projekte ----------
 
   async addProject(name: string): Promise<Settings> {
+    await this.createProject(name, true)
+    return this.settings.get()
+  }
+
+  private async createProject(name: string, activate: boolean): Promise<Project> {
     const clean = name.replace(/\s+/g, ' ').trim().slice(0, 60)
     if (!clean) throw new Error('Projektname fehlt')
     const s = this.settings.get()
     if (s.projects.some((p) => p.name.toLowerCase() === clean.toLowerCase())) throw new Error('Dieses Projekt gibt es schon')
     const project: Project = { id: randomUUID().slice(0, 8), name: clean }
-    const next = await this.settings.update({ projects: [...s.projects, project], activeProjectId: project.id })
+    await this.settings.update({ projects: [...s.projects, project], ...(activate ? { activeProjectId: project.id } : {}) })
     if (await this.vaultReady()) {
       await this.vault.ensureProjectFolder(clean)
       this.log('info', `Projekt „${clean}“ angelegt (Agent/Projekte/)`)
     } else {
       this.log('info', `Projekt „${clean}“ angelegt`)
     }
-    return next
+    return project
+  }
+
+  private mustProject(id: string): Project {
+    const p = this.settings.get().projects.find((x) => x.id === id)
+    if (!p) throw new Error('Projekt nicht gefunden')
+    return p
+  }
+
+  /** Daten für die Projektseite. */
+  projectInfo(id: string): Promise<ProjectInfo> {
+    return this.projectFiles.info(this.mustProject(id))
+  }
+
+  async toggleTask(id: string, nr: number, done: boolean): Promise<ProjectInfo> {
+    const p = this.mustProject(id)
+    const t = await this.projectFiles.setTaskDone(p.name, nr, done)
+    this.log('info', `Projekt ${p.name}: ${done ? 'erledigt' : 'wieder offen'} – ${t.text}`)
+    return this.projectFiles.info(p)
+  }
+
+  async addTask(id: string, text: string, due?: string): Promise<ProjectInfo> {
+    const p = this.mustProject(id)
+    await this.projectFiles.addTasks(p.name, [{ text, due: due || undefined }])
+    this.log('info', `Projekt ${p.name}: Aufgabe „${text.trim().slice(0, 80)}“ hinzugefügt`)
+    return this.projectFiles.info(p)
+  }
+
+  async setProjectGoal(id: string, goal: string, due: string | null): Promise<ProjectInfo> {
+    const p = this.mustProject(id)
+    await this.projectFiles.setGoal(p.name, goal, due)
+    this.log('info', `Projekt ${p.name}: Ziel und Termin gespeichert`)
+    return this.projectFiles.info(p)
+  }
+
+  /** Anzahl heute fälliger Karteikarten. */
+  dueCards(): Promise<number> {
+    return this.learnFiles.countDue(isoDay(this.now()))
+  }
+
+  async setLearnMode(chatId: string, on: boolean): Promise<Chat> {
+    const chat = await this.mustChat(chatId)
+    chat.learnMode = on || undefined
+    await this.chats.save(chat)
+    this.log('info', `Erklär-Modus ${on ? 'an' : 'aus'} für „${chat.title}“`)
+    return chat
   }
 
   private projectName(id: string): string {
@@ -177,24 +238,54 @@ export class HeliosCore {
     }
     let runner: ToolRunner | undefined
     let session: { url: string; close(): void } | undefined
+    const tracker = new PlanTracker((plan) => this.emit('agent:plan', { chatId, messageId: reply.id, plan }))
+    const quiz = new QuizSession((item) => this.emit('agent:quiz', { chatId, messageId: reply.id, item }))
     try {
+      const vaultOk = await this.vaultReady()
       if (this.toolEnv) {
         const ctx: ToolContext = {
           signal: controller.signal,
           home: this.toolEnv.home,
-          vaultPath: (await this.vaultReady()) ? s.vaultPath : null,
+          vaultPath: vaultOk ? s.vaultPath : null,
           workDir: this.toolEnv.workDir,
           blockedDirs: this.toolEnv.blockedDirs,
-          confirm: (req) => this.askConfirm(chatId, req, controller.signal),
+          confirm: async (req) => (await this.interact(chatId, { kind: 'confirm', ...req }, controller.signal)).ok,
+          interact: (req) => this.interact(chatId, req, controller.signal),
           log: (level, text) => this.log(level, text)
         }
-        runner = new ToolRunner([...baseTools(), ...(provider.extraTools?.() ?? [])], ctx, onStep)
+        const tools = [
+          ...baseTools(),
+          ...(provider.extraTools?.() ?? []),
+          ...planTools(tracker, () => runner?.block('Der Plan wurde abgelehnt. Benutze keine Werkzeuge mehr, antworte nur noch.')),
+          ...(vaultOk
+            ? [
+                ...projectTools({
+                  files: this.projectFiles,
+                  projects: () => this.settings.get().projects,
+                  currentId: chat.projectId,
+                  addProject: (name) => this.createProject(name, false),
+                  changed: (projectId) => this.emit('projects:changed', { projectId }),
+                  now: () => this.now()
+                }),
+                ...learnTools({
+                  files: this.learnFiles,
+                  quiz,
+                  today: () => isoDay(this.now()),
+                  changed: () => void this.dueCards().then((due) => this.emit('learn:changed', { due }))
+                })
+              ]
+            : [])
+        ]
+        runner = new ToolRunner(tools, ctx, onStep)
         if (providerId === 'claude-code' && this.toolEnv.mcp) session = await this.toolEnv.mcp.open(runner)
       }
       const [rules, memory] = await Promise.all([this.rulesText(), this.memoryForPrompt()])
       const includeMemory = providerId === 'claude-code' || s.gemini.sendMemory
+      const project = this.settings.get().projects.find((p) => p.id === chat.projectId)
+      const brief = vaultOk && project ? await projectBrief(this.projectFiles, project, this.now()).catch(() => '') : ''
       const system = buildSystemPrompt({
-        rules, memory, includeMemory, projectName: this.projectName(chat.projectId), now: this.now(), depth, tools: !!runner
+        rules, memory, includeMemory, projectName: this.projectName(chat.projectId), now: this.now(), depth,
+        tools: !!runner, vault: vaultOk, projectBrief: brief, learnMode: !!chat.learnMode
       })
       let raw = ''
       const answer = await provider.send({
@@ -231,6 +322,12 @@ export class HeliosCore {
 
     // Schritte, die beim Abbruch noch liefen, als abgebrochen markieren.
     if (steps.length) reply.steps = steps.map((x) => (x.status === 'running' ? { ...x, status: 'error' as const, summary: 'abgebrochen' } : x))
+    const plan = tracker.finish()
+    if (plan) reply.plan = plan
+    if (quiz.items.length) {
+      reply.quiz = quiz.items
+      await this.recordQuiz(quiz)
+    }
     chat.messages.push(reply)
     chat.updatedAt = this.now().toISOString()
     await this.persist(chat)
@@ -239,43 +336,63 @@ export class HeliosCore {
     return { ok: true }
   }
 
-  // ---------- Bestätigungen (Stufe Gelb) ----------
+  // ---------- Eingaben im Chat (Bestätigung, Plan-Freigabe, Quiz, Karteikarten) ----------
 
-  /** Fragt den Nutzer. Mehrere Anfragen werden nacheinander gestellt, nie gleichzeitig. */
-  private askConfirm(chatId: string, req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
-    const next = this.confirmChain.then(
+  /** Wartet auf eine Eingabe. Mehrere Anfragen werden nacheinander gestellt, nie gleichzeitig. */
+  private interact<K extends InteractionRequest['kind']>(
+    chatId: string,
+    req: Extract<InteractionRequest, { kind: K }>,
+    signal: AbortSignal
+  ): Promise<Extract<InteractionAnswer, { kind: K }>> {
+    type A = Extract<InteractionAnswer, { kind: K }>
+    const fallback = DECLINE[req.kind] as A
+    const next = this.interactChain.then(
       () =>
-        new Promise<boolean>((resolve) => {
-          if (signal.aborted) return resolve(false)
-          const confirm: ToolConfirm = { id: randomUUID(), chatId, tool: req.tool, title: req.title, detail: req.detail, note: req.note }
-          const onAbort = () => done(false)
-          const done = (ok: boolean) => {
-            if (this.pending?.confirm.id !== confirm.id) return
+        new Promise<A>((resolve) => {
+          if (signal.aborted) return resolve(fallback)
+          const interaction = { ...req, id: randomUUID(), chatId } as Interaction
+          const isConfirm = req.kind === 'confirm'
+          const onAbort = () => done(fallback)
+          const done = (a: InteractionAnswer) => {
+            if (this.pending?.interaction.id !== interaction.id) return
+            const answer = (a.kind === req.kind ? a : fallback) as A
             this.pending = null
             signal.removeEventListener('abort', onAbort)
-            this.emit('agent:confirm', { chatId, confirm: null })
-            this.log('confirm', `${ok ? 'Erlaubt' : 'Abgelehnt'}: ${req.title}`)
-            this.setState(chatId, ok ? 'tool' : 'thinking')
-            resolve(ok)
+            this.emit('agent:interaction', { chatId, interaction: null })
+            if (isConfirm) this.log('confirm', `${(answer as { ok: boolean }).ok ? 'Erlaubt' : 'Abgelehnt'}: ${(req as { title: string }).title}`)
+            this.setState(chatId, 'thinking')
+            resolve(answer)
           }
           signal.addEventListener('abort', onAbort, { once: true })
-          this.pending = { confirm, done }
-          this.emit('agent:confirm', { chatId, confirm })
-          this.setState(chatId, 'confirm', req.title)
-          this.log('confirm', `Wartet auf deine Bestätigung: ${req.title}`)
+          this.pending = { interaction, done }
+          this.emit('agent:interaction', { chatId, interaction })
+          this.setState(chatId, 'confirm', WAIT_LABEL[req.kind] ?? (req as { title?: string }).title)
+          if (isConfirm) this.log('confirm', `Wartet auf deine Bestätigung: ${(req as { title: string }).title}`)
         })
     )
-    this.confirmChain = next.catch(() => undefined)
+    this.interactChain = next.catch(() => undefined)
     return next
   }
 
-  /** Antwort aus der Oberfläche auf eine offene Bestätigung. */
-  answerConfirm(confirmId: string, accept: boolean): void {
-    if (this.pending?.confirm.id === confirmId) this.pending.done(accept)
+  /** Antwort aus der Oberfläche auf eine offene Eingabe. */
+  answerInteraction(id: string, answer: InteractionAnswer): void {
+    if (this.pending?.interaction.id === id) this.pending.done(answer)
   }
 
-  pendingConfirm(): ToolConfirm | null {
-    return this.pending?.confirm ?? null
+  pendingInteraction(): Interaction | null {
+    return this.pending?.interaction ?? null
+  }
+
+  private async recordQuiz(quiz: QuizSession): Promise<void> {
+    const { date, time } = { date: isoDay(this.now()), time: localIso(this.now()).slice(11, 16) }
+    for (const r of quiz.results()) {
+      try {
+        await this.learnFiles.recordQuiz(r, date, time)
+        this.log('info', `Quiz „${r.thema}“: ${r.richtig} von ${r.gesamt} richtig (Agent/Lernen/Quiz-Ergebnisse.md)`)
+      } catch (e) {
+        this.log('error', `Quiz-Ergebnis nicht gespeichert: ${e instanceof Error ? e.message : e}`)
+      }
+    }
   }
 
   private setState(chatId: string | null, state: AgentState, detail?: string): void {
@@ -357,6 +474,20 @@ export class HeliosCore {
     if (!c) throw new Error('Chat nicht gefunden')
     return c
   }
+}
+
+/** Antwort, wenn abgebrochen wird oder die Oberfläche etwas Falsches schickt: immer „nein“. */
+const DECLINE: { [K in InteractionAnswer['kind']]: Extract<InteractionAnswer, { kind: K }> } = {
+  confirm: { kind: 'confirm', ok: false },
+  plan: { kind: 'plan', choice: 'nein' },
+  quiz: { kind: 'quiz', choice: null, next: 'stopp' },
+  cards: { kind: 'cards', ratings: [] }
+}
+
+const WAIT_LABEL: Partial<Record<InteractionAnswer['kind'], string>> = {
+  plan: 'Plan wartet auf Freigabe',
+  quiz: 'Quiz: deine Antwort',
+  cards: 'Karteikarten'
 }
 
 export function makeTitle(text: string): string {

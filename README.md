@@ -9,13 +9,16 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Stufen: [docs/stufen/](docs/stufen/)
 - Vorschau: [docs/vorschau/](docs/vorschau/)
 
-## Stand: Stufe 2 (Werkzeuge)
+## Stand: Stufe 3 (Planung)
 
 - Kommandozentrale mit Avatar, Projekten, Verlauf, Aktivitätsprotokoll und Gedächtnis
 - Chat im Terminal-Stil mit [+] mehr Details und [++] vollständige Analyse
 - Gehirn umschaltbar: Claude Code (dein Abo) oder Gemini (kostenlos, mit Freigabe pro Chat)
 - Obsidian: Chats, Gedächtnis, Projekte und Protokoll unter `Agent/`, nichts außerhalb davon
-- Werkzeuge: Websuche, Webseiten, Dateien, Rechner, Python/JavaScript, Terminal. Gelbes nur nach [j], höchstens 15 Schritte
+- Werkzeuge: Websuche, Webseiten, Dateien, Rechner, Python/JavaScript, Terminal. Gelbes nur nach [j]; nach 15 Schritten fragt Helios, ob er weitermachen darf
+- Planung: Checkliste im Chat, live abgehakt; große Pläne gibst du vorher frei
+- Projekte: Projektseite mit Ziel, Termin, Aufgaben und Notizen, alles in Obsidian
+- Lernmodus: Quiz, Karteikarten (Leitner), Lernpläne und Erklär-Modus
 
 ## Starten (Mac)
 

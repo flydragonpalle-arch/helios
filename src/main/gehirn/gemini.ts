@@ -4,7 +4,10 @@
 // Die Websuche nutzt die Google-Suche von Gemini in einer eigenen, kleinen Anfrage.
 
 import { GoogleGenAI, type Content, type FunctionCall, type Part } from '@google/genai'
-import { MAX_STEPS, WEBPAGE_TOOL, type ToolDef } from '../werkzeuge'
+import { WEBPAGE_TOOL, type ToolDef } from '../werkzeuge'
+
+/** Runden mit Werkzeugen pro Antwort. Die echte Schrittgrenze setzt der ToolRunner durch; Plan und Quiz zählen dort nicht. */
+const MAX_TURNS = 120
 import { str } from '../werkzeuge/types'
 import { ProviderError, type Provider, type ProviderRequest } from './types'
 
@@ -62,7 +65,7 @@ export class GeminiProvider implements Provider {
       ? [{ functionDeclarations: req.tools.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters })) }]
       : undefined
     try {
-      for (let turn = 0; turn <= MAX_STEPS; turn++) {
+      for (let turn = 0; turn <= MAX_TURNS; turn++) {
         if (turn > 0) req.onTurn?.()
         const stream = await ai.models.generateContentStream({
           model: this.model(),
@@ -91,7 +94,7 @@ export class GeminiProvider implements Provider {
         }
         contents.push({ role: 'user', parts: responses })
       }
-      throw new ProviderError('Schrittgrenze von 15 Werkzeug-Schritten erreicht.', 'Stell die Frage enger oder teile sie in mehrere Schritte auf.')
+      throw new ProviderError('Zu viele Werkzeug-Runden in einer Antwort.', 'Stell die Frage enger oder teile sie in mehrere Schritte auf.')
     } catch (e) {
       if (req.signal.aborted) throw new ProviderError('Abgebrochen.')
       if (e instanceof ProviderError) throw e

@@ -68,6 +68,92 @@ export interface ToolConfirm {
   note?: string
 }
 
+// ---------- Stufe 3: Planung, Projekte, Lernen ----------
+
+export type PlanStepStatus = 'offen' | 'laeuft' | 'erledigt' | 'uebersprungen'
+
+export interface PlanStep {
+  text: string
+  status: PlanStepStatus
+  /** Braucht dieser Schritt eine Bestätigung (Stufe Gelb)? */
+  gelb?: boolean
+}
+
+export interface Plan {
+  id: string
+  title: string
+  steps: PlanStep[]
+  state: 'wartet' | 'laeuft' | 'fertig' | 'abgelehnt'
+}
+
+export interface QuizItem {
+  id: string
+  thema: string
+  frage: string
+  antworten: string[]
+  /** Index der richtigen Antwort (0 = [a]) */
+  richtig: number
+  erklaerung: string
+  nummer?: number
+  gesamt?: number
+  /** Index der gewählten Antwort; fehlt = noch offen, -1 = übersprungen */
+  gewaehlt?: number
+  /** Text über der Frage, z. B. eine genauere Erklärung zur vorigen Frage */
+  einleitung?: string
+}
+
+export interface Flashcard {
+  /** Stapel + Zeilennummer, z. B. "Ableitungen:4" */
+  id: string
+  stapel: string
+  frage: string
+  antwort: string
+  /** Leitner-Stufe 0–5 */
+  stufe: number
+  /** Fällig ab (YYYY-MM-DD) */
+  faellig: string
+}
+
+/** 1 = nochmal, 2 = schwer, 3 = gewusst */
+export type CardRating = 1 | 2 | 3
+
+export interface ProjectTask {
+  /** Laufende Nummer in der Aufgabenliste, ab 1 */
+  nr: number
+  text: string
+  done: boolean
+  /** Fällig am (YYYY-MM-DD) */
+  due?: string
+}
+
+export interface ProjectInfo {
+  id: string
+  name: string
+  goal: string
+  /** Termin des Projekts (YYYY-MM-DD) */
+  due?: string
+  tasks: ProjectTask[]
+  /** Weitere Notizen im Projektordner (Dateinamen) */
+  files: string[]
+  /** Pfad der Projektnotiz relativ zum Vault */
+  notePath?: string
+  vaultReady: boolean
+}
+
+/** Alles, was auf eine Eingabe von dir wartet. */
+export type Interaction =
+  | ({ kind: 'confirm' } & ToolConfirm)
+  | { kind: 'plan'; id: string; chatId: string; plan: Plan; reason: string }
+  | { kind: 'quiz'; id: string; chatId: string; item: QuizItem }
+  | { kind: 'cards'; id: string; chatId: string; cards: Flashcard[] }
+
+export type InteractionAnswer =
+  | { kind: 'confirm'; ok: boolean }
+  | { kind: 'plan'; choice: 'ja' | 'aendern' | 'nein'; text?: string }
+  /** choice: gewählte Antwort oder null; next: wie es weitergeht */
+  | { kind: 'quiz'; choice: number | null; next: 'weiter' | 'erklaeren' | 'stopp' }
+  | { kind: 'cards'; ratings: { id: string; rating: CardRating }[] }
+
 export interface ChatMessage {
   id: string
   role: Role
@@ -78,6 +164,8 @@ export interface ChatMessage {
   error?: string
   proposals?: MemoryProposal[]
   steps?: ToolStep[]
+  plan?: Plan
+  quiz?: QuizItem[]
 }
 
 export interface Chat {
@@ -91,6 +179,8 @@ export interface Chat {
   notePath?: string
   /** Hat der Nutzer zugestimmt, dass dieser Chat an Gemini geht? */
   geminiConsent?: boolean
+  /** Erklär-Modus: Helios führt mit Hinweisen zur Lösung, statt sie zu verraten. */
+  learnMode?: boolean
 }
 
 export interface ChatSummary {
@@ -151,7 +241,11 @@ export interface HeliosEvents {
   'agent:state': { chatId: string | null; state: AgentState; detail?: string }
   'agent:delta': { chatId: string; messageId: string; text: string }
   'agent:step': { chatId: string; messageId: string; step: ToolStep }
-  'agent:confirm': { chatId: string; confirm: ToolConfirm | null }
+  'agent:interaction': { chatId: string; interaction: Interaction | null }
+  'agent:plan': { chatId: string; messageId: string; plan: Plan }
+  'agent:quiz': { chatId: string; messageId: string; item: QuizItem }
+  'projects:changed': { projectId: string }
+  'learn:changed': { due: number }
   'agent:done': { chatId: string; chat: Chat }
   'log:entry': LogEntry
   'memory:changed': MemoryEntry[]

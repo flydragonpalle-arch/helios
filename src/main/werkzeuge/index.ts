@@ -26,5 +26,5 @@ export function baseTools(): ToolDef[] {
 }
 
 export { WEBPAGE_TOOL }
-export { MAX_STEPS, ToolRunner } from './runner'
-export type { ToolContext, ToolDef, ConfirmRequest } from './types'
+export { HARD_MAX_STEPS, MAX_STEPS, ToolRunner } from './runner'
+export type { ToolContext, ToolDef, ConfirmRequest, InteractionRequest, ParamProp } from './types'

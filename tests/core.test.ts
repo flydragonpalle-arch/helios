@@ -318,7 +318,7 @@ describe('Kern', () => {
       { 'claude-code': provider, gemini: provider },
       (event, payload) => {
         ev.push({ event, payload })
-        if (event === 'agent:confirm' && (payload as any).confirm) setTimeout(() => tools.answerConfirm((payload as any).confirm.id, true), 5)
+        if (event === 'agent:interaction' && (payload as any).interaction) setTimeout(() => tools.answerInteraction((payload as any).interaction.id, { kind: 'confirm', ok: true }), 5)
       },
       undefined,
       { home: dir, workDir: path.join(dir, 'arbeit'), blockedDirs: [] })
@@ -330,7 +330,7 @@ describe('Kern', () => {
     expect(states).toEqual(expect.arrayContaining(['thinking', 'confirm', 'tool', 'idle']))
     const saved = (await tools.getChat(chat.id))!
     expect(saved.messages[1].steps).toEqual([expect.objectContaining({ tool: 'code', label: 'JavaScript', status: 'ok' })])
-    expect(tools.pendingConfirm()).toBeNull()
+    expect(tools.pendingInteraction()).toBeNull()
   })
 
   it('Abbrechen beantwortet eine offene Bestätigung mit nein', async () => {
@@ -346,7 +346,7 @@ describe('Kern', () => {
     let tools!: HeliosCore
     tools = new HeliosCore(settings, new ChatStore(path.join(dir, 'chats3')), new VaultService(() => settings.get().vaultPath),
       { 'claude-code': provider, gemini: provider },
-      (event, payload) => { if (event === 'agent:confirm' && (payload as any).confirm) setTimeout(() => tools.cancel(), 5) },
+      (event, payload) => { if (event === 'agent:interaction' && (payload as any).interaction) setTimeout(() => tools.cancel(), 5) },
       undefined,
       { home: dir, workDir: path.join(dir, 'arbeit'), blockedDirs: [] })
     const chat = await tools.createChat()

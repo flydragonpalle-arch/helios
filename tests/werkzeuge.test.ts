@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolStep } from '../src/shared/types'
-import { baseTools, MAX_STEPS, ToolRunner, type ConfirmRequest, type ToolContext } from '../src/main/werkzeuge'
+import { baseTools, HARD_MAX_STEPS, MAX_STEPS, ToolRunner, type ConfirmRequest, type ToolContext } from '../src/main/werkzeuge'
 import { readAccess, writeAccess } from '../src/main/werkzeuge/dateien'
 import { HeliosMcpServer } from '../src/main/werkzeuge/mcpServer'
 import { calculate } from '../src/main/werkzeuge/rechner'
@@ -103,6 +103,7 @@ describe('Werkzeuge mit Bestätigung', () => {
     const ctx: ToolContext = {
       signal: new AbortController().signal, home, vaultPath: null, workDir: path.join(home, '.helios-arbeit'), blockedDirs: [],
       confirm: async (r) => { asked.push(r); return answer },
+      interact: async () => { throw new Error('keine Eingabe im Test') },
       log: () => {}
     }
     runner = new ToolRunner(baseTools(), ctx, (s) => {
@@ -144,12 +145,32 @@ describe('Werkzeuge mit Bestätigung', () => {
     const r = await runner.call('terminal', { befehl: 'ls', ordner: '~/Projekte' })
     expect(r.text).toContain('daten.csv')
   })
-  it('Schrittgrenze', async () => {
+  it('Schrittgrenze: nach 15 Schritten fragen, bei nein Schluss', async () => {
+    answer = false
     for (let i = 0; i < MAX_STEPS; i++) expect((await runner.call('rechnen', { ausdruck: '1+1' })).isError).toBe(false)
     const r = await runner.call('rechnen', { ausdruck: '1+1' })
+    expect(asked).toEqual([expect.objectContaining({ tool: 'grenze' })])
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/Schrittgrenze/)
+  })
+  it('Schrittgrenze: bei ja je 15 weitere, höchstens 60', async () => {
+    answer = true
+    for (let i = 0; i < HARD_MAX_STEPS; i++) expect((await runner.call('rechnen', { ausdruck: '1+1' })).isError).toBe(false)
+    expect(asked.filter((a) => a.tool === 'grenze')).toHaveLength(3)
+    const r = await runner.call('rechnen', { ausdruck: '1+1' })
+    expect(r.isError).toBe(true)
+    expect(asked.filter((a) => a.tool === 'grenze')).toHaveLength(3)
     expect(runner.external('websuche', 'x')).toBe(false)
+  })
+  it('Gesperrt nach abgelehntem Plan; Verwaltungs-Werkzeuge zählen nicht', async () => {
+    const meta = { name: 'notiz', short: 'n', meta: true, description: '', parameters: { type: 'object' as const, properties: {}, required: [] }, label: () => '', run: async () => 'ok' }
+    const r2 = new ToolRunner([...baseTools(), meta], (runner as unknown as { ctx: ToolContext }).ctx, (s) => steps.push(s))
+    for (let i = 0; i < 30; i++) await r2.call('notiz')
+    expect(r2.used).toBe(0)
+    expect(steps).toHaveLength(0)
+    r2.block('Plan abgelehnt.')
+    expect(await r2.call('rechnen', { ausdruck: '1' })).toEqual({ text: 'Plan abgelehnt.', isError: true })
+    expect((await r2.call('notiz')).isError).toBe(false)
   })
 })
 
@@ -161,7 +182,8 @@ describe('Werkzeug-Schnittstelle für Claude Code (MCP)', () => {
     server = new HeliosMcpServer()
     const runner = new ToolRunner(baseTools(), {
       signal: new AbortController().signal, home: os.tmpdir(), vaultPath: null, workDir: os.tmpdir(), blockedDirs: [],
-      confirm: async () => true, log: () => {}
+      confirm: async () => true, interact: async () => { throw new Error('keine Eingabe im Test') },
+      log: () => {}
     }, () => {})
     const session = await server.open(runner)
     const client = new Client({ name: 'test', version: '1.0.0' })

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
-  AgentState, AnswerDepth, Chat, ChatSummary, LogEntry, MemoryEntry, MemoryKind, Settings, ToolConfirm, ToolStep, UsageInfo
+  AgentState, AnswerDepth, Chat, ChatSummary, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind, Plan, QuizItem, Settings, ToolStep, UsageInfo
 } from '../../shared/types'
 import { helios } from './api'
 import { ChatView, type PendingConsent } from './chat/ChatView'
@@ -11,6 +11,7 @@ import { RightPanel } from './leisten/RightPanel'
 import { Sidebar } from './leisten/Sidebar'
 import { TopBar } from './leisten/TopBar'
 import { cleanError } from './hilfen/errors'
+import { ProjectView } from './projekte/ProjectView'
 
 type View = 'chat' | 'settings' | 'about'
 
@@ -22,7 +23,12 @@ export function App() {
   const [stateDetail, setStateDetail] = useState<string | undefined>()
   const [streaming, setStreaming] = useState<{ messageId: string; text: string } | null>(null)
   const [liveSteps, setLiveSteps] = useState<ToolStep[]>([])
-  const [toolConfirm, setToolConfirm] = useState<ToolConfirm | null>(null)
+  const [livePlan, setLivePlan] = useState<Plan | null>(null)
+  const [liveQuiz, setLiveQuiz] = useState<QuizItem[]>([])
+  const [interaction, setInteraction] = useState<Interaction | null>(null)
+  const [center, setCenter] = useState<'chat' | 'projekt'>('chat')
+  const [projectRefresh, setProjectRefresh] = useState(0)
+  const [dueCards, setDueCards] = useState(0)
   const [busy, setBusy] = useState(false)
   const [logs, setLogs] = useState<LogEntry[]>([])
   const [memory, setMemory] = useState<MemoryEntry[]>([])
@@ -40,6 +46,7 @@ export function App() {
     setVaultReady(st.agentFolderReady)
     if (st.agentFolderReady) setMemory(await helios().memory.list())
     else setMemory([])
+    setDueCards(st.agentFolderReady ? await helios().learn.due() : 0)
   }, [])
 
   useEffect(() => {
@@ -63,9 +70,20 @@ export function App() {
           return i >= 0 ? prev.map((x, j) => (j === i ? e.step : x)) : [...prev, e.step]
         })
       }),
-      api.on('agent:confirm', (e) => {
-        if (e.confirm === null || e.chatId === chatRef.current?.id) setToolConfirm(e.confirm)
+      api.on('agent:interaction', (e) => {
+        if (e.interaction === null || e.chatId === chatRef.current?.id) setInteraction(e.interaction)
       }),
+      api.on('agent:plan', (e) => {
+        if (e.chatId === chatRef.current?.id) setLivePlan(e.plan)
+      }),
+      api.on('agent:quiz', (e) => {
+        if (e.chatId === chatRef.current?.id) setLiveQuiz((prev) => [...prev, e.item])
+      }),
+      api.on('projects:changed', () => {
+        setProjectRefresh((n) => n + 1)
+        void api.settings.get().then(setSettings)
+      }),
+      api.on('learn:changed', (e) => setDueCards(e.due)),
       api.on('agent:done', (e) => {
         if (e.chatId === chatRef.current?.id) setChat(e.chat)
         void refreshChats()
@@ -93,8 +111,11 @@ export function App() {
     setNotice('')
     const c = await ensureChat()
     setBusy(true)
+    setCenter('chat')
     setStreaming(null)
     setLiveSteps([])
+    setLivePlan(null)
+    setLiveQuiz([])
     try {
       const r = await helios().chats.send(c.id, text, depth)
       if (!r.ok) {
@@ -111,7 +132,10 @@ export function App() {
       setBusy(false)
       setStreaming(null)
       setLiveSteps([])
-      setToolConfirm(null)
+      setLivePlan(null)
+      setLiveQuiz([])
+      setInteraction(null)
+      setProjectRefresh((n) => n + 1)
     }
   }
 
@@ -128,10 +152,12 @@ export function App() {
     if (busy) return
     const c = await helios().chats.get(id)
     if (c) {
+      if (c.projectId !== settings.activeProjectId) await update({ activeProjectId: c.projectId })
       setChat(c)
       setConsent(null)
       setNotice('')
       setView('chat')
+      setCenter('chat')
     }
   }
 
@@ -141,6 +167,21 @@ export function App() {
     setConsent(null)
     setNotice('')
     setView('chat')
+    setCenter('chat')
+  }
+
+  const answer = (id: string, a: InteractionAnswer) => {
+    setInteraction(null)
+    void helios().chats.answer(id, a)
+  }
+
+  const setLearnMode = async (on: boolean) => {
+    if (!chatRef.current) return
+    try {
+      setChat(await helios().chats.setLearnMode(chatRef.current.id, on))
+    } catch (e) {
+      setNotice(cleanError(e))
+    }
   }
 
   const respondProposal = async (messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) => {
@@ -177,12 +218,28 @@ export function App() {
             activeChatId={shownChat?.id ?? null}
             onNewChat={newChat}
             onOpenChat={(id) => void openChat(id)}
-            onSelectProject={(id) => { if (!busy) { void update({ activeProjectId: id }); setChat(null) } }}
+            onSelectProject={(id) => { if (!busy) { void update({ activeProjectId: id }); setChat(null); setProjectRefresh((n) => n + 1) } }}
             onAddProject={async (name) => { setSettings(await helios().projects.add(name)); setChat(null) }}
             onOpenSettings={() => setView('settings')}
             onOpenAbout={() => setView('about')}
+            center={center}
+            onShowProject={() => setCenter('projekt')}
+            dueCards={dueCards}
+            onReviewCards={() => void send('Frag mich bitte meine fälligen Karteikarten ab.')}
           />
         )}
+        {center === 'projekt' ? (
+          <ProjectView
+            projectId={settings.activeProjectId}
+            projectName={projectName}
+            chats={chats}
+            refreshKey={projectRefresh}
+            onShowChat={() => setCenter('chat')}
+            onOpenChat={(id) => void openChat(id)}
+            onOpenNote={(rel) => void helios().vault.openNote(rel).catch((e) => setNotice(cleanError(e)))}
+            onOpenSettings={() => setView('settings')}
+          />
+        ) : (
         <ChatView
           chat={shownChat}
           projectName={projectName}
@@ -191,16 +248,21 @@ export function App() {
           busy={busy}
           streaming={streaming}
           liveSteps={liveSteps}
-          toolConfirm={toolConfirm}
+          livePlan={livePlan}
+          liveQuiz={liveQuiz}
+          interaction={interaction}
           consent={consent}
           notice={notice}
           onSend={(t, d) => void send(t, d)}
           onCancel={() => void helios().chats.cancel()}
           onConsent={(y) => void answerConsent(y)}
-          onToolConfirm={(id, y) => void helios().chats.confirmTool(id, y)}
+          onAnswer={answer}
           onProposal={(m, p, a, k) => void respondProposal(m, p, a, k)}
           onOpenNote={(rel) => void helios().vault.openNote(rel).catch((e) => setNotice(cleanError(e)))}
+          onLearnMode={(on) => void setLearnMode(on)}
+          onShowProject={() => setCenter('projekt')}
         />
+        )}
         {settings.rightPanelOpen && (
           <RightPanel
             logs={logs}

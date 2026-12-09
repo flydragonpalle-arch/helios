@@ -15,11 +15,18 @@ interface Props {
   onAddProject: (name: string) => Promise<void>
   onOpenSettings: () => void
   onOpenAbout: () => void
+  center: 'chat' | 'projekt'
+  onShowProject: () => void
+  /** Heute fällige Karteikarten */
+  dueCards: number
+  onReviewCards: () => void
 }
 
-/** Werkzeuge ab Stufe 2. Grün = ohne Nachfrage, Gelb = mit [j]. */
-const TOOLS: [string, 'gruen' | 'gelb'][] = [
+/** Werkzeuge ab Stufe 2 und 3. Grün = ohne Nachfrage, Gelb = mit [j]. */
+const TOOLS: [string, 'gruen' | 'gelb', string?][] = [
   ['Websuche', 'gruen'], ['Webseiten lesen', 'gruen'], ['Dateien lesen', 'gruen'], ['Rechner', 'gruen'],
+  ['Planung', 'gruen', 'große Pläne gibst du vorher mit [j] frei'], ['Projekte', 'gruen', 'schreibt nur in Agent/Projekte/'],
+  ['Quiz & Karteikarten', 'gruen', 'schreibt nur in Agent/Lernen/'],
   ['Dateien schreiben', 'gelb'], ['Code ausführen', 'gelb'], ['Terminal', 'gelb']
 ]
 
@@ -63,15 +70,31 @@ export function Sidebar(p: Props) {
         )}
         {err && <div className="err-line">{err}</div>}
         {p.settings.projects.map((pr) => (
-          <button
-            key={pr.id}
-            className={`list-item${pr.id === p.settings.activeProjectId ? ' active' : ''}`}
-            onClick={() => p.onSelectProject(pr.id)}
-          >
-            {pr.name}
-          </button>
+          <div key={pr.id} className="proj-item">
+            <button
+              className={`list-item${pr.id === p.settings.activeProjectId ? ' active' : ''}`}
+              onClick={() => p.onSelectProject(pr.id)}
+            >
+              {pr.name}
+            </button>
+            {pr.id === p.settings.activeProjectId && (
+              <button className={`mini proj-open${p.center === 'projekt' ? ' on' : ''}`} onClick={p.onShowProject} title="Projekt-Übersicht öffnen" aria-label="Projekt-Übersicht">
+                Übersicht
+              </button>
+            )}
+          </div>
         ))}
       </section>
+
+      {p.dueCards > 0 && (
+        <section className="side-sec">
+          <div className="sec-head"><span>Lernen</span></div>
+          <button className="due-cards" onClick={p.onReviewCards} title="Helios fragt die fälligen Karteikarten ab">
+            <span>{p.dueCards} {p.dueCards === 1 ? 'Karte' : 'Karten'} fällig</span>
+            <span className="due-go">[abfragen]</span>
+          </button>
+        </section>
+      )}
 
       <section className="side-sec grow">
         <div className="sec-head"><span>Verlauf</span></div>
@@ -88,8 +111,8 @@ export function Sidebar(p: Props) {
       <section className="side-sec">
         <div className="sec-head"><span>Werkzeuge</span><span className="badge">{TOOLS.length} aktiv</span></div>
         <div className="tools-list">
-          {TOOLS.map(([name, level]) => (
-            <span key={name} className={`tool-chip ${level}`} title={level === 'gelb' ? 'fragt vorher mit [j]/[n]' : 'ohne Nachfrage'}>{name}</span>
+          {TOOLS.map(([name, level, hint]) => (
+            <span key={name} className={`tool-chip ${level}`} title={hint ?? (level === 'gelb' ? 'fragt vorher mit [j]/[n]' : 'ohne Nachfrage')}>{name}</span>
           ))}
         </div>
       </section>

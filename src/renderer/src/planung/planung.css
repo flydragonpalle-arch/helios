@@ -1,0 +1,24 @@
+/* Plan im Chat (türkis) und Plan-Freigabe (gold). */
+
+.plan { border: 1px solid #5eead455; border-radius: 8px; padding: 10px 14px; max-width: 760px; font-size: 13.5px; background: #06110f; margin-top: 6px; }
+.plan-head { color: var(--teal); font-weight: 600; display: flex; justify-content: space-between; gap: 12px; }
+.plan-head span:last-child { font-weight: 400; font-size: 12.5px; color: #5eead4cc; white-space: nowrap; }
+.plan-row { display: flex; gap: 10px; padding: 2px 0; color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+.plan-row .box { width: 28px; flex: none; }
+.plan-row .plan-text { min-width: 0; overflow-wrap: anywhere; }
+.plan-row.erledigt { color: #b9f5ea; }
+.plan-row.erledigt .box { color: var(--teal); }
+.plan-row.laeuft { color: var(--ink); }
+.plan-row.laeuft .box { color: var(--gold); animation: h-fade 1.2s ease-in-out infinite; }
+.plan-row.uebersprungen { color: #8f806a; text-decoration: line-through; }
+.plan-row .sub { margin-left: auto; font-size: 11.5px; white-space: nowrap; }
+.plan-row .sub.gelb, .plan-row.gelb { color: var(--gold); }
+.plan-abgelehnt { border-color: #c9b69a44; background: transparent; }
+.plan-abgelehnt .plan-head { color: #8f806a; }
+
+.bar { height: 6px; border-radius: 99px; background: #ffffff10; overflow: hidden; margin: 8px 0 4px; }
+.bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--teal), var(--gold)); transition: width .4s ease; }
+
+.plan-approve { max-width: 760px; }
+.plan-approve .plan-row { color: var(--ink); }
+.cb-input { flex: 1; min-width: 220px; min-height: 36px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--gold); background: var(--term); color: var(--ink); font: inherit; }

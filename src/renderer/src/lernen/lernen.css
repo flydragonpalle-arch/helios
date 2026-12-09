@@ -1,0 +1,42 @@
+/* Lernmodus: Quiz-Box (gold), Quiz-Verlauf und Karteikarten. */
+
+.quiz { border: 1px solid var(--gold); border-radius: 8px; padding: 12px 14px; max-width: 760px; background: #1d1506; display: flex; flex-direction: column; gap: 10px; font-size: 14px; margin-top: 8px; }
+.q-head { color: var(--gold); font-weight: 600; display: flex; justify-content: space-between; gap: 12px; font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+.q-head span:last-child { font-weight: 400; color: #ffd166cc; }
+.q-intro { border-left: 2px solid #ffd16666; padding-left: 10px; color: var(--muted); }
+.q-frage { font-size: 15px; }
+.answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ans { text-align: left; border: 1px solid #c9b69a55; border-radius: 6px; padding: 8px 12px; min-height: 38px; color: var(--ink); }
+.ans:hover:not(:disabled) { border-color: var(--gold); background: #ffd16610; }
+.ans:disabled { cursor: default; opacity: 1; }
+.ans-key { font-family: 'JetBrains Mono', monospace; color: var(--gold); }
+.ans.right { border-color: var(--teal); color: #b9f5ea; background: #06110f; }
+.ans.right .ans-key { color: var(--teal); }
+.ans.wrong { border-color: var(--red); color: #ff9d94; }
+.ans.wrong .ans-key { color: var(--red); }
+.ans.dim { opacity: .55; }
+.q-explain { font-size: 13.5px; color: var(--muted); }
+.q-explain.ok b { color: var(--teal); }
+.q-explain.bad b { color: #ff9d94; }
+
+.quiz-history { max-width: 760px; font-size: 13px; margin-top: 6px; border: 1px solid #ffd16633; border-radius: 8px; padding: 6px 12px; }
+.quiz-history summary { cursor: pointer; font-family: 'JetBrains Mono', monospace; color: var(--gold); }
+.qh-score { color: var(--muted); }
+.qh-row { padding: 6px 0; border-top: 1px solid #ffffff0d; }
+.qh-row:first-of-type { margin-top: 6px; }
+.qh-mark { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.qh-mark.ok { color: var(--teal); }
+.qh-mark.bad { color: var(--red); }
+.qh-mark.none { color: #8f806a; }
+.qh-sub { font-size: 12.5px; padding-left: 4px; margin-top: 2px; }
+
+.cards-box { display: flex; flex-direction: column; gap: 10px; max-width: 560px; margin-top: 8px; }
+.flashcard { border: 1px solid #ffd16688; border-radius: 10px; padding: 26px 22px; text-align: center; background: #1d1506; font-size: 16px; color: var(--ink); display: flex; flex-direction: column; gap: 12px; min-height: 140px; justify-content: center; }
+.flashcard.flipped { border-color: var(--teal); }
+.fc-back { color: #b9f5ea; border-top: 1px dashed #5eead455; padding-top: 12px; }
+.flashcard small { color: var(--muted); font-size: 12px; }
+.fc-actions { justify-content: center; }
+
+.due-cards { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 1px solid #ffd16655; border-radius: 8px; color: var(--gold); font-size: 13px; }
+.due-cards:hover { background: #ffd16612; }
+.due-go { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }

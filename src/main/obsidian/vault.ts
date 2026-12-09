@@ -2,12 +2,13 @@
 
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { Chat, DetectedVault, LogEntry, MemoryEntry, MemoryKind, VaultStatus } from '../../shared/types'
+import type { Chat, DetectedVault, LogEntry, MemoryEntry, MemoryKind, QuizItem, VaultStatus } from '../../shared/types'
 import { DEFAULT_RULES } from '../persoenlichkeit/personality'
 import { MEMORY_FILES, emptyMemoryFile, parseMemory } from '../gedaechtnis/memory'
+import { newProjectNote } from '../projekte/projektdatei'
 
 export const AGENT_DIR = 'Agent'
-export const SUBDIRS = ['Chats', 'Gedächtnis', 'Projekte', 'Protokoll', 'Helios'] as const
+export const SUBDIRS = ['Chats', 'Gedächtnis', 'Projekte', 'Lernen', 'Protokoll', 'Helios'] as const
 
 const AGENT_README = `# Agent
 
@@ -15,7 +16,8 @@ Dieser Ordner gehört **Helios**, deinem persönlichen KI-Agenten. Helios schrei
 
 - **Chats/**: jeder Chat als eigene Notiz
 - **Gedächtnis/**: Vorlieben und Fakten, nur nach deiner Bestätigung gespeichert
-- **Projekte/**: ein Ordner pro Projekt
+- **Projekte/**: ein Ordner pro Projekt mit Ziel, Termin und Aufgaben
+- **Lernen/**: Karteikarten und Quiz-Ergebnisse
 - **Protokoll/**: jede Aktion von Helios, ein Eintrag pro Tag
 - **Helios/**: Regeln und Persönlichkeit. Änderungen in Regeln.md gelten ab der nächsten Nachricht.
 
@@ -118,13 +120,13 @@ export class VaultService {
     return rel
   }
 
-  async ensureProjectFolder(name: string): Promise<void> {
+  /** Legt Agent/Projekte/<Name>/<Name>.md an, falls es fehlt. Gibt den Pfad der Notiz zurück. */
+  async ensureProjectFolder(name: string): Promise<string> {
     const dir = this.agentPath('Projekte', safeFileName(name))
     await fs.mkdir(dir, { recursive: true })
     const note = path.join(dir, `${safeFileName(name)}.md`)
-    if (!(await exists(note))) {
-      await fs.writeFile(note, `# ${name}\n\nProjektnotizen von Helios. Chats zu diesem Projekt findest du unter Agent/Chats (Feld "projekt").\n`, { flag: 'wx' })
-    }
+    if (!(await exists(note))) await fs.writeFile(note, newProjectNote(name), { flag: 'wx' }).catch(() => undefined)
+    return note
   }
 
   async appendLog(entry: LogEntry): Promise<void> {
@@ -192,16 +194,42 @@ export function renderChatNote(chat: Chat, projectName: string): string {
     const t = localStamp(m.createdAt).time
     if (m.role === 'user') body.push(`### Du · ${t}`)
     else body.push(`### Helios · ${t}${m.provider ? ` · ${PROVIDER_LABEL[m.provider]}` : ''}`)
+    if (m.plan) {
+      const done = m.plan.steps.filter((x) => x.status === 'erledigt').length
+      const state = { wartet: ' · wartet auf Freigabe', laeuft: '', fertig: ' · fertig', abgelehnt: ' · abgelehnt' }[m.plan.state]
+      body.push('', `**Plan: ${m.plan.title}** (${done}/${m.plan.steps.length})${state}`, '')
+      for (const st of m.plan.steps) {
+        const box = st.status === 'erledigt' ? '[x]' : st.status === 'uebersprungen' ? '[-]' : '[ ]'
+        body.push(`- ${box} ${st.text}${st.status === 'uebersprungen' ? ' (übersprungen)' : ''}${st.gelb ? ' (Gelb)' : ''}`)
+      }
+    }
     if (m.steps?.length) {
       const mark: Record<string, string> = { ok: '', running: '', error: ' (Fehler)', denied: ' (abgelehnt)' }
       body.push('', ...m.steps.map((s) => `> \`[${s.tool}]\` ${s.label.replace(/`/g, "'")}${mark[s.status] ?? ''}`))
     }
+    if (m.quiz?.length) body.push('', ...renderQuiz(m.quiz))
     body.push('', m.error ? `> Fehler: ${m.error}` : m.text, '')
     for (const p of m.proposals ?? []) {
       if (p.status === 'saved') body.push(`> Gemerkt: ${p.text}`, '')
     }
   }
   return fm.join('\n') + body.join('\n')
+}
+
+function renderQuiz(items: QuizItem[]): string[] {
+  const letters = ['a', 'b', 'c', 'd']
+  const out: string[] = []
+  const answered = items.filter((q) => q.gewaehlt !== undefined && q.gewaehlt >= 0)
+  const right = answered.filter((q) => q.gewaehlt === q.richtig).length
+  const themes = [...new Set(items.map((q) => q.thema))].join(', ')
+  out.push(`**Quiz: ${themes}** ${right} von ${answered.length} richtig`, '')
+  items.forEach((q, i) => {
+    const mark = q.gewaehlt === undefined || q.gewaehlt < 0 ? 'ohne Antwort' : q.gewaehlt === q.richtig ? 'richtig' : `falsch, gewählt ${letters[q.gewaehlt]}`
+    out.push(`${i + 1}. ${q.frage} (${mark})`)
+    q.antworten.forEach((a, j) => out.push(`    - [${letters[j]}] ${a}${j === q.richtig ? ' ✓' : ''}`))
+    out.push(`    - *${q.erklaerung.replace(/\s+/g, ' ')}*`)
+  })
+  return out
 }
 
 /** Liest die in Obsidian bekannten Vaults (macOS). */
@@ -225,7 +253,7 @@ async function isDir(p: string): Promise<boolean> {
   }
 }
 
-async function exists(p: string): Promise<boolean> {
+export async function exists(p: string): Promise<boolean> {
   try {
     await fs.access(p)
     return true
@@ -234,7 +262,7 @@ async function exists(p: string): Promise<boolean> {
   }
 }
 
-async function atomicWrite(p: string, content: string): Promise<void> {
+export async function atomicWrite(p: string, content: string): Promise<void> {
   const tmp = `${p}.${process.pid}.tmp`
   await fs.writeFile(tmp, content)
   await fs.rename(tmp, p)

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AgentState, AnswerDepth, Chat, ChatMessage, MemoryKind, ProviderId, ToolConfirm, ToolStep } from '../../../shared/types'
+import type {
+  AgentState, AnswerDepth, Chat, ChatMessage, Interaction, InteractionAnswer, MemoryKind, Plan, ProviderId, QuizItem, ToolConfirm, ToolStep
+} from '../../../shared/types'
 import { RichText } from './richText'
+import { useKeys } from '../hilfen/tasten'
+import { PlanApproveBox, PlanBox } from '../planung/PlanBox'
+import { QuizBox, QuizHistory } from '../lernen/Quiz'
+import { CardsBox } from '../lernen/Karteikarten'
+import { CenterTabs } from '../projekte/CenterTabs'
 
 const PROVIDER_LABEL: Record<ProviderId, string> = { 'claude-code': 'Claude Code', gemini: 'Gemini' }
 
@@ -19,16 +26,22 @@ interface Props {
   streaming: { messageId: string; text: string } | null
   /** Werkzeug-Schritte der Antwort, die gerade entsteht */
   liveSteps: ToolStep[]
-  /** Aktion, die auf [j]/[n] wartet */
-  toolConfirm: ToolConfirm | null
+  /** Plan der Antwort, die gerade entsteht */
+  livePlan: Plan | null
+  /** Bereits beantwortete Quizfragen der Antwort, die gerade entsteht */
+  liveQuiz: QuizItem[]
+  /** Was gerade auf deine Eingabe wartet (Bestätigung, Plan, Quiz, Karten) */
+  interaction: Interaction | null
   consent: PendingConsent | null
   notice: string
   onSend: (text: string, depth?: AnswerDepth) => void
   onCancel: () => void
   onConsent: (yes: boolean) => void
-  onToolConfirm: (id: string, yes: boolean) => void
+  onAnswer: (id: string, answer: InteractionAnswer) => void
   onProposal: (messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) => void
   onOpenNote: (rel: string) => void
+  onLearnMode: (on: boolean) => void
+  onShowProject: () => void
 }
 
 export function ChatView(p: Props) {
@@ -40,7 +53,7 @@ export function ChatView(p: Props) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length, p.streaming?.text, p.consent, p.liveSteps.length, p.toolConfirm])
+  }, [messages.length, p.streaming?.text, p.consent, p.liveSteps.length, p.interaction, p.livePlan, p.liveQuiz.length])
 
   useEffect(() => {
     if (!p.busy) inputRef.current?.focus()
@@ -58,11 +71,23 @@ export function ChatView(p: Props) {
       <header className="center-head">
         <div className="center-title">
           <span className="ct-name">{p.chat?.title ?? 'Neuer Chat'}</span>
-          <span className="ct-sub">{p.projectName} · Gehirn: {PROVIDER_LABEL[p.provider]}</span>
+          <span className="ct-sub">{p.projectName} · Gehirn: {PROVIDER_LABEL[p.provider]}{p.chat?.learnMode ? ' · Erklär-Modus' : ''}</span>
         </div>
-        {p.chat?.notePath && (
-          <button className="ghost" onClick={() => p.onOpenNote(p.chat!.notePath!)}>In Obsidian öffnen</button>
-        )}
+        <div className="head-actions">
+          <button
+            className={`toggle-pill${p.chat?.learnMode ? ' on' : ''}`}
+            disabled={!p.chat || p.busy}
+            aria-pressed={!!p.chat?.learnMode}
+            title={p.chat ? 'Erklär-Modus: Helios gibt Hinweise und Fragen statt der fertigen Lösung' : 'Erst eine Nachricht schreiben'}
+            onClick={() => p.onLearnMode(!p.chat?.learnMode)}
+          >
+            Erklär-Modus {p.chat?.learnMode ? 'an' : 'aus'}
+          </button>
+          {p.chat?.notePath && (
+            <button className="ghost" onClick={() => p.onOpenNote(p.chat!.notePath!)}>In Obsidian öffnen</button>
+          )}
+          <CenterTabs view="chat" onChat={() => undefined} onProject={p.onShowProject} />
+        </div>
       </header>
 
       <div className="term" role="log" aria-live="polite">
@@ -86,9 +111,11 @@ export function ChatView(p: Props) {
         )}
         {p.busy && (
           <>
+            {p.livePlan && <PlanBox plan={p.livePlan} live />}
             <Steps steps={p.liveSteps} />
-            {p.toolConfirm && <ToolConfirmBox c={p.toolConfirm} onAnswer={p.onToolConfirm} />}
-            {!p.toolConfirm && (
+            <QuizHistory items={p.liveQuiz} />
+            {p.interaction && <InteractionBox i={p.interaction} quiz={p.liveQuiz} onAnswer={p.onAnswer} />}
+            {!p.interaction && (
               <div className="msg msg-agent">
                 <span className="pr-agent">helios &gt;</span>{' '}
                 {p.streaming?.text ? (
@@ -98,7 +125,7 @@ export function ChatView(p: Props) {
                   </>
                 ) : (
                   <span className="thinking">
-                    {p.state === 'tool' ? '[arbeitet] Werkzeug läuft …' : `[denkt nach] ${PROVIDER_LABEL[p.provider]} …`}
+                    {p.state === 'tool' ? `[arbeitet] ${workingLabel(p.livePlan)}` : `[denkt nach] ${PROVIDER_LABEL[p.provider]} …`}
                   </span>
                 )}
               </div>
@@ -124,16 +151,14 @@ export function ChatView(p: Props) {
         <span className="pr-agent">&gt;</span>
         <textarea
           ref={inputRef}
+          data-prompt="true"
           value={draft}
           rows={Math.min(8, Math.max(1, draft.split('\n').length))}
-          placeholder={p.busy ? 'Helios antwortet …' : 'nachricht eingeben'}
+          placeholder={p.interaction ? 'Helios wartet auf deine Auswahl oben (Tasten gehen auch)' : p.busy ? 'Helios antwortet …' : 'nachricht eingeben'}
           aria-label="Nachricht an Helios"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (p.toolConfirm && !draft && (e.key === 'j' || e.key === 'n')) {
-              e.preventDefault()
-              p.onToolConfirm(p.toolConfirm.id, e.key === 'j')
-            } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               send()
             } else if (e.key === 'Escape' && p.busy) {
@@ -171,7 +196,9 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
   if (m.error) {
     return (
       <>
+        {m.plan && <PlanBox plan={m.plan} />}
         <Steps steps={m.steps ?? []} />
+        <QuizHistory items={m.quiz ?? []} />
         <div className="msg msg-error">[fehler] {m.error}</div>
       </>
     )
@@ -187,7 +214,9 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
   }
   return (
     <>
+    {m.plan && <PlanBox plan={m.plan} />}
     <Steps steps={m.steps ?? []} />
+    <QuizHistory items={m.quiz ?? []} />
     <div className="msg msg-agent">
       <span className="pr-agent">helios &gt;</span> <RichText text={m.text} />
       {m.proposals?.map((pr) =>
@@ -242,8 +271,36 @@ function Steps({ steps }: { steps: ToolStep[] }) {
   )
 }
 
+function workingLabel(plan: Plan | null): string {
+  if (!plan || plan.state !== 'laeuft') return 'Werkzeug läuft …'
+  const i = plan.steps.findIndex((s) => s.status === 'laeuft')
+  return i >= 0 ? `Schritt ${i + 1} von ${plan.steps.length} …` : 'Werkzeug läuft …'
+}
+
+/** Zeigt die passende Box für das, was gerade auf dich wartet. */
+function InteractionBox({ i, quiz, onAnswer }: { i: Interaction; quiz: QuizItem[]; onAnswer: (id: string, a: InteractionAnswer) => void }) {
+  switch (i.kind) {
+    case 'confirm':
+      return <ToolConfirmBox key={i.id} c={i} onAnswer={(id, ok) => onAnswer(id, { kind: 'confirm', ok })} />
+    case 'plan':
+      return <PlanApproveBox key={i.id} id={i.id} plan={i.plan} reason={i.reason} onAnswer={onAnswer} />
+    case 'quiz': {
+      const answered = quiz.filter((q) => q.gewaehlt !== undefined && q.gewaehlt >= 0)
+      const score = { richtig: answered.filter((q) => q.gewaehlt === q.richtig).length, beantwortet: answered.length }
+      return <QuizBox key={i.id} id={i.id} item={i.item} score={score} onAnswer={onAnswer} />
+    }
+    case 'cards':
+      return <CardsBox key={i.id} id={i.id} cards={i.cards} onAnswer={onAnswer} />
+  }
+}
+
 /** Rote Box: Helios will etwas tun, das deine Bestätigung braucht (Stufe Gelb). */
 function ToolConfirmBox({ c, onAnswer }: { c: ToolConfirm; onAnswer: (id: string, yes: boolean) => void }) {
+  useKeys((k) => {
+    if (k !== 'j' && k !== 'n') return
+    onAnswer(c.id, k === 'j')
+    return true
+  })
   return (
     <div className="confirm-box red tool-confirm" role="alertdialog" aria-label="Bestätigung nötig">
       <span className="cb-title">! bestätigung nötig · {c.title}</span>

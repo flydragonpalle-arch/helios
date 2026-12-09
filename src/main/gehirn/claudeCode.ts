@@ -155,7 +155,8 @@ export class ClaudeCodeProvider implements Provider {
     return new Promise<string>((resolve, reject) => {
       const child = spawn(bin, claudeArgs(req.system, cfg.model, req.tools ? req.mcpUrl : undefined), {
         cwd: this.workDir,
-        env: cleanEnv(bin),
+        // Quiz, Karteikarten und Bestätigungen warten auf dich: Werkzeuge dürfen bis zu einer Stunde dauern.
+        env: { ...cleanEnv(bin), MCP_TOOL_TIMEOUT: '3600000' },
         stdio: ['pipe', 'pipe', 'pipe']
       })
       let buf = ''

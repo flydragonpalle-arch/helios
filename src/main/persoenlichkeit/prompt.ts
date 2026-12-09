@@ -1,7 +1,7 @@
 // Baut den System-Prompt und den Gesprächsverlauf für die Anbieter.
 
 import type { AnswerDepth, ChatMessage, MemoryEntry } from '../../shared/types'
-import { NO_TOOL_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
+import { LEARN_MODE_RULES, NO_TOOL_RULES, NO_VAULT_PROJECT_RULES, PLAN_RULES, PROJECT_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
 
 export interface PromptContext {
   rules: string
@@ -12,6 +12,12 @@ export interface PromptContext {
   depth: AnswerDepth
   /** Ob Werkzeuge verfügbar sind (Stufe 2). */
   tools?: boolean
+  /** Ob der Vault eingerichtet ist (Projekte, Karteikarten). */
+  vault?: boolean
+  /** Ziel, Termin und offene Aufgaben des aktuellen Projekts */
+  projectBrief?: string
+  /** Erklär-Modus des Chats */
+  learnMode?: boolean
 }
 
 const DEPTH_TEXT: Record<AnswerDepth, string> = {
@@ -30,10 +36,18 @@ export function formatDate(d: Date): string {
   return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+function isoDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 export function buildSystemPrompt(ctx: PromptContext): string {
   const parts = [ctx.rules.trim(), SYSTEM_RULES.trim(), (ctx.tools ? TOOL_RULES : NO_TOOL_RULES).trim()]
-  const lines = [`Heute ist ${formatDate(ctx.now)}.`, `Aktuelles Projekt: ${ctx.projectName}.`, DEPTH_TEXT[ctx.depth]]
+  if (ctx.tools) parts.push(PLAN_RULES.trim(), (ctx.vault ? PROJECT_RULES : NO_VAULT_PROJECT_RULES).trim())
+  if (ctx.learnMode) parts.push(LEARN_MODE_RULES.trim())
+  const lines = [`Heute ist ${formatDate(ctx.now)} (${isoDate(ctx.now)}).`, `Aktuelles Projekt: ${ctx.projectName}.`, DEPTH_TEXT[ctx.depth]]
   parts.push(`## Lage\n${lines.join('\n')}`)
+  if (ctx.projectBrief) parts.push(`## Projekt ${ctx.projectName}\n${wrapData(`Obsidian: Agent/Projekte/${ctx.projectName}`, ctx.projectBrief)}`)
   if (ctx.includeMemory && ctx.memory.length > 0) {
     const vorlieben = ctx.memory.filter((m) => m.kind === 'vorlieben').map((m) => `- ${m.text}`)
     const fakten = ctx.memory.filter((m) => m.kind === 'fakten').map((m) => `- ${m.text}`)
