@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AnswerDepth, HeliosEvents, MemoryEntry, MemoryKind, ProviderCheck, ProviderId, Settings } from '../shared/types'
+import type { AnswerDepth, GoogleStatus, HeliosEvents, MemoryEntry, MemoryKind, ProviderCheck, ProviderId, Settings } from '../shared/types'
 import { HeliosCore, type Emit } from './kern/core'
 import { sanitizeAnswer } from './kern/antworten'
 import { ClaudeCodeProvider, cleanEnv, findClaude } from './gehirn/claudeCode'
@@ -14,6 +14,7 @@ import { SecretStore } from './speicher/secrets'
 import { ChatStore, SettingsStore } from './speicher/store'
 import { detectVaults, VaultService } from './obsidian/vault'
 import { HeliosMcpServer } from './werkzeuge/mcpServer'
+import { GoogleApi, GoogleAuth, GoogleError, localTimeZone } from './google'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 let win: BrowserWindow | null = null
@@ -36,16 +37,33 @@ async function boot(): Promise<void> {
   }
   const mcp = new HeliosMcpServer()
   app.on('will-quit', () => mcp.stop())
+  // Google: Anmeldung im Standardbrowser, nur über https zu accounts.google.com
+  const googleAuth = new GoogleAuth(secrets, async (url) => {
+    if (!url.startsWith('https://accounts.google.com/')) throw new Error('Unerwartete Anmeldeadresse')
+    await shell.openExternal(url)
+  })
+  const google = new GoogleApi(googleAuth)
   const core = new HeliosCore(settings, chats, vault, providers, emit, undefined, {
     home: os.homedir(),
     workDir: path.join(data, 'arbeitsordner'),
     // Der App-Ordner enthält die verschlüsselten Schlüssel und die Chats: für Werkzeuge gesperrt.
     blockedDirs: [data],
-    mcp
+    mcp,
+    google,
+    timeZone: localTimeZone()
   })
 
   const handle = <A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R> | R) => {
-    ipcMain.handle(`helios:${name}`, async (_e, ...args) => fn(...(args as A)))
+    ipcMain.handle(`helios:${name}`, async (_e, ...args) => {
+      try {
+        return await fn(...(args as A))
+      } catch (e) {
+        // Hinweise (z. B. „Einstellungen › Google …“) mit in die Meldung nehmen
+        const hint = (e as { hint?: unknown }).hint
+        if (e instanceof Error && typeof hint === 'string' && hint) throw new Error(`${e.message} ${hint}`)
+        throw e
+      }
+    })
   }
 
   handle('settings:get', () => settings.get())
@@ -103,6 +121,40 @@ async function boot(): Promise<void> {
     if (typeof rel !== 'string' || !rel.startsWith('Agent/')) throw new Error('Nur Notizen in Agent/ können geöffnet werden')
     const abs = vault.agentPath(...rel.split('/').slice(1))
     await shell.openExternal(`obsidian://open?path=${encodeURIComponent(abs)}`)
+  })
+
+  const googleStatus = (): GoogleStatus => ({
+    configured: googleAuth.configured(),
+    connected: googleAuth.connected(),
+    email: googleAuth.connected() ? settings.get().google.email : null,
+    missing: googleAuth.missingScopes
+  })
+  handle('google:status', () => googleStatus())
+  handle('google:setClient', async (id: string, secret: string) => {
+    await googleAuth.setClient(String(id ?? ''), String(secret ?? ''))
+    core.log('info', 'Google: Client-ID und Clientschlüssel sicher im Schlüsselbund gespeichert')
+    return googleStatus()
+  })
+  handle('google:connect', async () => {
+    core.log('info', 'Google: Anmeldung im Browser geöffnet')
+    await googleAuth.connect()
+    let email: string | null = null
+    try {
+      email = (await google.request<{ emailAddress?: string }>('https://gmail.googleapis.com/gmail/v1/users/me/profile')).emailAddress ?? null
+    } catch (e) {
+      core.log('warn', `Google verbunden, aber Gmail antwortet nicht: ${e instanceof GoogleError ? `${e.message} ${e.hint ?? ''}` : e}`)
+    }
+    await settings.update({ google: { email } })
+    core.log('confirm', `Google verbunden${email ? ` als ${email}` : ''}`)
+    if (googleAuth.missingScopes.length) core.log('warn', `Google: ${googleAuth.missingScopes.length} Berechtigungen nicht erteilt`)
+    return googleStatus()
+  })
+  handle('google:cancel', () => googleAuth.cancelLogin())
+  handle('google:disconnect', async () => {
+    await googleAuth.disconnect()
+    await settings.update({ google: { email: null } })
+    core.log('info', 'Google getrennt, Zugang bei Google widerrufen')
+    return googleStatus()
   })
 
   handle('secrets:status', () => ({ geminiKey: secrets.has('geminiKey') }))

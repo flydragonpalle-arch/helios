@@ -29,6 +29,7 @@ export function App() {
   const [center, setCenter] = useState<'chat' | 'projekt'>('chat')
   const [projectRefresh, setProjectRefresh] = useState(0)
   const [dueCards, setDueCards] = useState(0)
+  const [googleConnected, setGoogleConnected] = useState(false)
   const [busy, setBusy] = useState(false)
   const [logs, setLogs] = useState<LogEntry[]>([])
   const [memory, setMemory] = useState<MemoryEntry[]>([])
@@ -47,6 +48,7 @@ export function App() {
     if (st.agentFolderReady) setMemory(await helios().memory.list())
     else setMemory([])
     setDueCards(st.agentFolderReady ? await helios().learn.due() : 0)
+    setGoogleConnected((await helios().google.status()).connected)
   }, [])
 
   useEffect(() => {
@@ -226,6 +228,7 @@ export function App() {
             onShowProject={() => setCenter('projekt')}
             dueCards={dueCards}
             onReviewCards={() => void send('Frag mich bitte meine fälligen Karteikarten ab.')}
+            googleConnected={googleConnected}
           />
         )}
         {center === 'projekt' ? (

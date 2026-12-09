@@ -31,6 +31,10 @@ export interface Settings {
     /** Ob gespeicherte Erinnerungen an Gemini mitgeschickt werden dürfen. */
     sendMemory: boolean
   }
+  google: {
+    /** Mit welchem Google-Konto Helios verbunden ist (nur zur Anzeige) */
+    email: string | null
+  }
   projects: Project[]
   activeProjectId: string
   leftPanelOpen: boolean
@@ -66,6 +70,15 @@ export interface ToolConfirm {
   detail: string
   /** Zusatzinfo, z. B. Arbeitsordner oder "überschreibt bestehende Datei". */
   note?: string
+  /** Mehr als ja/nein, z. B. [j] senden / [e] als Entwurf / [n] nein. Die erste Wahl ist die Hauptaktion. */
+  choices?: ConfirmChoice[]
+}
+
+export interface ConfirmChoice {
+  /** Taste, z. B. "e" */
+  key: string
+  label: string
+  value: string
 }
 
 // ---------- Stufe 3: Planung, Projekte, Lernen ----------
@@ -148,7 +161,7 @@ export type Interaction =
   | { kind: 'cards'; id: string; chatId: string; cards: Flashcard[] }
 
 export type InteractionAnswer =
-  | { kind: 'confirm'; ok: boolean }
+  | { kind: 'confirm'; ok: boolean; choice?: string }
   | { kind: 'plan'; choice: 'ja' | 'aendern' | 'nein'; text?: string }
   /** choice: gewählte Antwort oder null; next: wie es weitergeht */
   | { kind: 'quiz'; choice: number | null; next: 'weiter' | 'erklaeren' | 'stopp' }
@@ -250,4 +263,13 @@ export interface HeliosEvents {
   'log:entry': LogEntry
   'memory:changed': MemoryEntry[]
   'usage': UsageInfo
+}
+
+export interface GoogleStatus {
+  /** Client-ID und Clientschlüssel eingetragen */
+  configured: boolean
+  connected: boolean
+  email: string | null
+  /** Rechte, die bei der Anmeldung nicht erteilt wurden */
+  missing: string[]
 }

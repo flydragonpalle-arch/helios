@@ -20,6 +20,8 @@ interface Props {
   /** Heute fällige Karteikarten */
   dueCards: number
   onReviewCards: () => void
+  /** Google verbunden (Stufe 4a) */
+  googleConnected: boolean
 }
 
 /** Werkzeuge ab Stufe 2 und 3. Grün = ohne Nachfrage, Gelb = mit [j]. */
@@ -30,10 +32,19 @@ const TOOLS: [string, 'gruen' | 'gelb', string?][] = [
   ['Dateien schreiben', 'gelb'], ['Code ausführen', 'gelb'], ['Terminal', 'gelb']
 ]
 
+/** Ab Stufe 4a, nur wenn Google verbunden ist. */
+const GOOGLE_TOOLS: [string, 'gruen' | 'gelb', string][] = [
+  ['Gmail lesen', 'gruen', 'Mails suchen und lesen'], ['Kalender lesen', 'gruen', 'Termine ansehen'],
+  ['Drive lesen', 'gruen', 'Dateien suchen und lesen'], ['YouTube', 'gruen', 'Videos suchen'],
+  ['Mail senden', 'gelb', 'zeigt die ganze Mail: [j] senden, [e] Entwurf, [n] nein'], ['Termine ändern', 'gelb', 'anlegen, ändern, löschen mit [j]'],
+  ['Drive anlegen', 'gelb', 'neue Datei im Ordner Helios mit [j]']
+]
+
 export function Sidebar(p: Props) {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
+  const tools = p.googleConnected ? [...TOOLS, ...GOOGLE_TOOLS] : TOOLS
   const projectChats = p.chats.filter((c) => c.projectId === p.settings.activeProjectId).slice(0, 30)
 
   const submit = async () => {
@@ -109,9 +120,9 @@ export function Sidebar(p: Props) {
       </section>
 
       <section className="side-sec">
-        <div className="sec-head"><span>Werkzeuge</span><span className="badge">{TOOLS.length} aktiv</span></div>
+        <div className="sec-head"><span>Werkzeuge</span><span className="badge">{tools.length} aktiv</span></div>
         <div className="tools-list">
-          {TOOLS.map(([name, level, hint]) => (
+          {tools.map(([name, level, hint]) => (
             <span key={name} className={`tool-chip ${level}`} title={hint ?? (level === 'gelb' ? 'fragt vorher mit [j]/[n]' : 'ohne Nachfrage')}>{name}</span>
           ))}
         </div>

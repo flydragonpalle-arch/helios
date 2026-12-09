@@ -1,0 +1,138 @@
+// Einstellungen › Google: Anleitung, Zugangsdaten, Verbinden und Trennen (Stufe 4a).
+
+import { useEffect, useState } from 'react'
+import type { GoogleStatus, Settings } from '../../../shared/types'
+import { helios } from '../api'
+import { cleanError } from '../hilfen/errors'
+
+const LINKS = {
+  projekt: 'https://console.cloud.google.com/projectcreate',
+  gmail: 'https://console.cloud.google.com/apis/library/gmail.googleapis.com',
+  kalender: 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com',
+  drive: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
+  youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+  auth: 'https://console.cloud.google.com/auth/overview',
+  zielgruppe: 'https://console.cloud.google.com/auth/audience',
+  clients: 'https://console.cloud.google.com/auth/clients'
+}
+
+const open = (url: string) => void helios().openExternal(url)
+
+function Link({ to, children }: { to: keyof typeof LINKS; children: string }) {
+  return <button type="button" className="link-btn" onClick={() => open(LINKS[to])}>{children} ↗</button>
+}
+
+export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settings) => void; onChange?: (s: GoogleStatus) => void }) {
+  const [st, setSt] = useState<GoogleStatus | null>(null)
+  const [id, setId] = useState('')
+  const [secret, setSecret] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [waiting, setWaiting] = useState(false)
+  const [guide, setGuide] = useState(false)
+  const [err, setErr] = useState('')
+
+  const apply = async (s: GoogleStatus) => {
+    setSt(s)
+    onChange?.(s)
+    onSettings(await helios().settings.get())
+  }
+  useEffect(() => {
+    void helios().google.status().then((s) => {
+      setSt(s)
+      setGuide(!s.configured)
+    })
+  }, [])
+
+  const run = async (fn: () => Promise<GoogleStatus>) => {
+    setErr('')
+    try {
+      await apply(await fn())
+      return true
+    } catch (e) {
+      setErr(cleanError(e))
+      return false
+    }
+  }
+
+  const saveClient = async () => {
+    if (await run(() => helios().google.setClient(id, secret))) {
+      setId('')
+      setSecret('')
+      setEditing(false)
+    }
+  }
+
+  const connect = async () => {
+    setWaiting(true)
+    await run(() => helios().google.connect())
+    setWaiting(false)
+  }
+
+  if (!st) return null
+  return (
+    <div className="set-block google-block">
+      <h3>Google</h3>
+      <p className="muted small">Gmail, Kalender, Drive und YouTube. Helios spricht direkt mit Google über dein eigenes Google-Projekt. Der Zugang liegt verschlüsselt im Schlüsselbund. Lesen ist Grün, Senden und Ändern fragt jedes Mal mit [j].</p>
+
+      {st.connected ? (
+        <>
+          <div className="ok-line">✓ Verbunden{st.email ? ` als ${st.email}` : ''} · Gmail, Kalender, Drive, YouTube</div>
+          {st.missing.length > 0 && (
+            <div className="err-line">Bei der Anmeldung wurden {st.missing.length} Berechtigungen nicht angehakt. Trenne und verbinde neu, und setze alle Haken.</div>
+          )}
+          <div className="row">
+            <button className="ghost" onClick={() => void run(() => helios().google.disconnect())}>Trennen</button>
+            <span className="muted small">Trennen widerruft den Zugang auch bei Google.</span>
+          </div>
+        </>
+      ) : st.configured && !editing ? (
+        <>
+          <div className="row">
+            {waiting ? (
+              <>
+                <span className="thinking">Warte auf die Anmeldung im Browser …</span>
+                <button className="ghost" onClick={() => void helios().google.cancel()}>Abbrechen</button>
+              </>
+            ) : (
+              <button className="btn-primary" onClick={() => void connect()}>Mit Google verbinden</button>
+            )}
+            <button className="ghost" onClick={() => setEditing(true)}>Zugangsdaten ändern</button>
+          </div>
+          <p className="muted small">
+            Im Browser: Konto wählen. Google warnt „Diese App wurde nicht überprüft“: Das ist deine eigene App. Klick auf <b>Erweitert</b> › <b>Weiter zu Helios</b> und setze <b>alle Haken</b>.
+          </p>
+        </>
+      ) : null}
+
+      {!st.connected && (!st.configured || editing) && (
+        <>
+          <button type="button" className="link-btn" onClick={() => setGuide((g) => !g)}>{guide ? '▾' : '▸'} Anleitung: Google-Projekt einrichten (einmalig, ca. 10 Minuten)</button>
+          {guide && (
+            <ol className="guide">
+              <li><Link to="projekt">Neues Projekt anlegen</Link> Name: Helios, dann „Erstellen“. Oben muss danach „Helios“ als Projekt ausgewählt sein.</li>
+              <li>Vier Schnittstellen aktivieren, jeweils „Aktivieren“ klicken: <Link to="gmail">Gmail API</Link> <Link to="kalender">Google Calendar API</Link> <Link to="drive">Google Drive API</Link> <Link to="youtube">YouTube Data API v3</Link></li>
+              <li><Link to="auth">Google Auth Platform</Link> „Jetzt starten“: App-Name <b>Helios</b>, deine Gmail-Adresse als Support- und Kontaktadresse, Zielgruppe <b>Extern</b>, zustimmen, „Erstellen“.</li>
+              <li><Link to="zielgruppe">Zielgruppe</Link> Unter „Testnutzer“ deine Gmail-Adresse hinzufügen. Empfohlen: „App veröffentlichen“ (Status <b>In Produktion</b>). Im Status „Testen“ läuft die Verbindung alle 7 Tage ab.</li>
+              <li><Link to="clients">Clients</Link> „Client erstellen“, Anwendungstyp <b>Desktop-App</b>, Name Helios, „Erstellen“. Client-ID und Clientschlüssel unten einfügen.</li>
+            </ol>
+          )}
+          <form className="google-form" onSubmit={(e) => { e.preventDefault(); void saveClient() }}>
+            <label>
+              Client-ID
+              <input value={id} onChange={(e) => setId(e.target.value)} placeholder="…apps.googleusercontent.com" spellCheck={false} autoComplete="off" />
+            </label>
+            <label>
+              Clientschlüssel
+              <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="GOCSPX-…" spellCheck={false} autoComplete="off" />
+            </label>
+            <div className="row">
+              <button type="submit" className="btn-primary" disabled={!id.trim() || !secret.trim()}>Sicher speichern</button>
+              {editing && <button type="button" className="ghost" onClick={() => setEditing(false)}>zurück</button>}
+            </div>
+          </form>
+        </>
+      )}
+      {err && <div className="err-line">{err}</div>}
+    </div>
+  )
+}

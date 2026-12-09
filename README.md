@@ -9,7 +9,7 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Stufen: [docs/stufen/](docs/stufen/)
 - Vorschau: [docs/vorschau/](docs/vorschau/)
 
-## Stand: Stufe 3 (Planung)
+## Stand: Stufe 4a (Google)
 
 - Kommandozentrale mit Avatar, Projekten, Verlauf, Aktivitätsprotokoll und Gedächtnis
 - Chat im Terminal-Stil mit [+] mehr Details und [++] vollständige Analyse
@@ -19,6 +19,7 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Planung: Checkliste im Chat, live abgehakt; große Pläne gibst du vorher frei
 - Projekte: Projektseite mit Ziel, Termin, Aufgaben und Notizen, alles in Obsidian
 - Lernmodus: Quiz, Karteikarten (Leitner), Lernpläne und Erklär-Modus
+- Google: Gmail, Kalender, Drive und YouTube über dein eigenes Google-Projekt. Lesen geht direkt; Mails zeigt Helios vorher komplett: [j] senden, [e] als Entwurf, [n] nein
 
 ## Starten (Mac)
 

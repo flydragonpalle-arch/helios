@@ -30,3 +30,11 @@
 .setup-nav { display: flex; justify-content: space-between; margin-top: 12px; }
 .cinzel { font-family: Cinzel, serif; }
 .serif-i { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 22px; color: var(--gold) !important; }
+
+/* Google (Stufe 4a) */
+.link-btn { color: var(--gold); font-size: 13px; text-align: left; padding: 0; }
+.link-btn:hover { text-decoration: underline; }
+.guide { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--ink); }
+.guide .link-btn { margin-right: 8px; }
+.google-form { display: flex; flex-direction: column; gap: 10px; }
+.google-form input { min-height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg2); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }

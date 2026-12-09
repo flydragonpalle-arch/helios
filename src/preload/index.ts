@@ -4,7 +4,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AnswerDepth, Chat, ChatSummary, DetectedVault, HeliosEvents, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind,
-  ProjectInfo, ProviderCheck, ProviderId, SendResult, Settings, VaultStatus
+  GoogleStatus, ProjectInfo, ProviderCheck, ProviderId, SendResult, Settings, VaultStatus
 } from '../shared/types'
 
 const call = <R>(name: string, ...args: unknown[]): Promise<R> => ipcRenderer.invoke(`helios:${name}`, ...args)
@@ -20,6 +20,13 @@ const api = {
     toggleTask: (id: string, nr: number, done: boolean) => call<ProjectInfo>('project:toggleTask', id, nr, done),
     addTask: (id: string, text: string, due?: string) => call<ProjectInfo>('project:addTask', id, text, due),
     setGoal: (id: string, goal: string, due: string | null) => call<ProjectInfo>('project:setGoal', id, goal, due)
+  },
+  google: {
+    status: () => call<GoogleStatus>('google:status'),
+    setClient: (id: string, secret: string) => call<GoogleStatus>('google:setClient', id, secret),
+    connect: () => call<GoogleStatus>('google:connect'),
+    cancel: () => call<void>('google:cancel'),
+    disconnect: () => call<GoogleStatus>('google:disconnect')
   },
   learn: {
     due: () => call<number>('learn:due')

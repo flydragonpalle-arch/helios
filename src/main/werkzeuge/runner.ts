@@ -71,7 +71,8 @@ export class ToolRunner {
       this.onStep({ ...step, status: 'ok', summary: summarize(out) })
       return { text: wrapData(`werkzeug:${def.name}`, out), isError: false }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
+      const hint = (e as { hint?: unknown }).hint
+      const msg = e instanceof Error ? `${e.message}${typeof hint === 'string' && hint ? ` ${hint}` : ''}` : String(e)
       if (e instanceof ToolDenied) {
         this.onStep({ ...step, status: 'denied', summary: e.blocked ? 'gesperrt' : 'abgelehnt' })
         this.ctx.log('warn', `[${def.short}] ${e.blocked ? 'gesperrt' : 'abgelehnt'}: ${label}`)

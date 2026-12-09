@@ -24,6 +24,8 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Tastenkürzel der Boxen (j/n, a–d, Leertaste) | `hilfen/tasten.ts` und die jeweilige Box |
 | Wie Antworten formatiert werden (fett, Listen, [sicher]) | `chat/richText.tsx` |
 | Einstellungen-Fenster | `einstellungen/SettingsView.tsx`, `einstellungen/SettingsParts.tsx` |
+| Google-Bereich und Einrichtungs-Anleitung | `einstellungen/GoogleSection.tsx` |
+| Mail-Vorschau mit [j] senden / [e] Entwurf / [n] nein | `chat/ChatView.tsx` (ToolConfirmBox, choices) |
 | Einrichtungsassistent beim ersten Start | `einstellungen/SetupView.tsx` |
 | Seite „Über Helios“: Texte | `ueber-helios/texte.ts` |
 | Seite „Über Helios“: Aussehen | `ueber-helios/AboutView.tsx`, `ueber-helios/ueber-helios.css` |
@@ -58,6 +60,13 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Projekt-Werkzeuge | `projekte/werkzeuge.ts` |
 | Karteikarten: Abstände des Leitner-Systems | `lernen/karteikarten.ts` (INTERVALS) |
 | Quiz- und Karteikarten-Werkzeuge, Quiz-Ergebnisse | `lernen/werkzeuge.ts`, `lernen/lernen.ts` |
+| Google-Anmeldung, Berechtigungen (Scopes), Abmelden | `google/verbindung.ts` (GOOGLE_SCOPES) |
+| Google-Fehlermeldungen („API nicht aktiviert“ …) | `google/api.ts` (explain) |
+| Mails suchen, lesen, senden | `google/gmail.ts` |
+| Kalender: Zeitraum, Standarddauer, Anzeige | `google/kalender.ts`, `google/zeit.ts` |
+| Drive lesen und anlegen (Ordner „Helios“) | `google/drive.ts` |
+| YouTube-Suche | `google/youtube.ts` |
+| Regeln für Google im Prompt | `persoenlichkeit/personality.ts` (GOOGLE_RULES) |
 | Warten auf deine Eingabe (Bestätigung, Plan, Quiz, Karten) | `kern/core.ts` (interact) |
 
 ## Gemeinsam und Tests

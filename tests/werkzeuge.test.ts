@@ -103,7 +103,7 @@ describe('Werkzeuge mit Bestätigung', () => {
     const ctx: ToolContext = {
       signal: new AbortController().signal, home, vaultPath: null, workDir: path.join(home, '.helios-arbeit'), blockedDirs: [],
       confirm: async (r) => { asked.push(r); return answer },
-      interact: async () => { throw new Error('keine Eingabe im Test') },
+      choose: async () => null, interact: async () => { throw new Error('keine Eingabe im Test') },
       log: () => {}
     }
     runner = new ToolRunner(baseTools(), ctx, (s) => {
@@ -182,7 +182,7 @@ describe('Werkzeug-Schnittstelle für Claude Code (MCP)', () => {
     server = new HeliosMcpServer()
     const runner = new ToolRunner(baseTools(), {
       signal: new AbortController().signal, home: os.tmpdir(), vaultPath: null, workDir: os.tmpdir(), blockedDirs: [],
-      confirm: async () => true, interact: async () => { throw new Error('keine Eingabe im Test') },
+      confirm: async () => true, choose: async () => null, interact: async () => { throw new Error('keine Eingabe im Test') },
       log: () => {}
     }, () => {})
     const session = await server.open(runner)

@@ -4,7 +4,7 @@
 import { safeStorage } from 'electron'
 import { promises as fs } from 'node:fs'
 
-type SecretName = 'geminiKey'
+type SecretName = 'geminiKey' | 'googleClientId' | 'googleClientSecret' | 'googleRefreshToken'
 
 export class SecretStore {
   private cache: Partial<Record<SecretName, string>> = {}

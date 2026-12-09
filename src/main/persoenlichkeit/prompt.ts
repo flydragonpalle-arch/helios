@@ -1,7 +1,7 @@
 // Baut den System-Prompt und den Gesprächsverlauf für die Anbieter.
 
 import type { AnswerDepth, ChatMessage, MemoryEntry } from '../../shared/types'
-import { LEARN_MODE_RULES, NO_TOOL_RULES, NO_VAULT_PROJECT_RULES, PLAN_RULES, PROJECT_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
+import { GOOGLE_RULES, LEARN_MODE_RULES, NO_TOOL_RULES, NO_VAULT_PROJECT_RULES, PLAN_RULES, PROJECT_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
 
 export interface PromptContext {
   rules: string
@@ -18,6 +18,10 @@ export interface PromptContext {
   projectBrief?: string
   /** Erklär-Modus des Chats */
   learnMode?: boolean
+  /** Google verbunden (Stufe 4a) */
+  google?: { email: string | null }
+  /** Zeitzone des Nutzers */
+  timeZone?: string
 }
 
 const DEPTH_TEXT: Record<AnswerDepth, string> = {
@@ -36,6 +40,10 @@ export function formatDate(d: Date): string {
   return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+function clock(d: Date): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 function isoDate(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
@@ -44,8 +52,10 @@ function isoDate(d: Date): string {
 export function buildSystemPrompt(ctx: PromptContext): string {
   const parts = [ctx.rules.trim(), SYSTEM_RULES.trim(), (ctx.tools ? TOOL_RULES : NO_TOOL_RULES).trim()]
   if (ctx.tools) parts.push(PLAN_RULES.trim(), (ctx.vault ? PROJECT_RULES : NO_VAULT_PROJECT_RULES).trim())
+  if (ctx.tools && ctx.google) parts.push(GOOGLE_RULES.trim())
   if (ctx.learnMode) parts.push(LEARN_MODE_RULES.trim())
-  const lines = [`Heute ist ${formatDate(ctx.now)} (${isoDate(ctx.now)}).`, `Aktuelles Projekt: ${ctx.projectName}.`, DEPTH_TEXT[ctx.depth]]
+  const lines = [`Heute ist ${formatDate(ctx.now)} (${isoDate(ctx.now)}), es ist ${clock(ctx.now)} Uhr${ctx.timeZone ? ` (Zeitzone ${ctx.timeZone})` : ''}.`, `Aktuelles Projekt: ${ctx.projectName}.`, DEPTH_TEXT[ctx.depth]]
+  if (ctx.google) lines.push(`Google verbunden${ctx.google.email ? ` als ${ctx.google.email}` : ''}: Gmail, Kalender, Drive, YouTube.`)
   parts.push(`## Lage\n${lines.join('\n')}`)
   if (ctx.projectBrief) parts.push(`## Projekt ${ctx.projectName}\n${wrapData(`Obsidian: Agent/Projekte/${ctx.projectName}`, ctx.projectBrief)}`)
   if (ctx.includeMemory && ctx.memory.length > 0) {

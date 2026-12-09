@@ -7,7 +7,11 @@ export function sanitizeAnswer(raw: unknown): InteractionAnswer | null {
   const a = raw as Record<string, unknown>
   switch (a.kind) {
     case 'confirm':
-      return { kind: 'confirm', ok: a.ok === true }
+      return {
+        kind: 'confirm',
+        ok: a.ok === true,
+        ...(typeof a.choice === 'string' && /^[\w-]{1,20}$/.test(a.choice) ? { choice: a.choice } : {})
+      }
     case 'plan': {
       const choice = a.choice === 'ja' || a.choice === 'aendern' ? a.choice : 'nein'
       const text = typeof a.text === 'string' ? a.text.slice(0, 2000) : undefined

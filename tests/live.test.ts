@@ -15,7 +15,7 @@ describe.runIf(process.env.HELIOS_LIVE === '1')('Live: Claude Code mit Helios-We
     const server = new HeliosMcpServer()
     const runner = new ToolRunner(baseTools(), {
       signal: new AbortController().signal, home: os.homedir(), vaultPath: null, workDir: path.join(os.tmpdir(), 'helios-live'), blockedDirs: [],
-      confirm: async () => false, interact: async () => { throw new Error('keine Eingabe im Test') },
+      confirm: async () => false, choose: async () => null, interact: async () => { throw new Error('keine Eingabe im Test') },
       log: () => {}
     }, (s) => steps.push(s))
     const session = await server.open(runner)

@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vaultPath: null,
   claudeCode: { path: '', model: '' },
   gemini: { model: DEFAULT_GEMINI_MODEL, sendMemory: false },
+  google: { email: null },
   projects: [{ id: 'allgemein', name: 'Allgemein' }],
   activeProjectId: 'allgemein',
   leftPanelOpen: true,
@@ -24,6 +25,7 @@ export function mergeSettings(base: Settings, patch: Partial<Settings>): Setting
     ...patch,
     claudeCode: { ...base.claudeCode, ...(patch.claudeCode ?? {}) },
     gemini: { ...base.gemini, ...(patch.gemini ?? {}) },
+    google: { ...base.google, ...(patch.google ?? {}) },
     projects: patch.projects ?? base.projects
   }
 }

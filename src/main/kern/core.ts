@@ -21,6 +21,7 @@ import { isoDay } from '../projekte/projektdatei'
 import { projectBrief, projectTools } from '../projekte/werkzeuge'
 import { LearnFiles } from '../lernen/lernen'
 import { QuizSession, learnTools } from '../lernen/werkzeuge'
+import { googleTools, type GoogleApi } from '../google'
 
 /** Wo Werkzeuge laufen dürfen. Ohne diese Angabe antwortet Helios ohne Werkzeuge. */
 export interface ToolEnvironment {
@@ -31,6 +32,10 @@ export interface ToolEnvironment {
   blockedDirs: string[]
   /** Werkzeug-Schnittstelle für Claude Code */
   mcp?: HeliosMcpServer
+  /** Google (Gmail, Kalender, Drive, YouTube), falls verbunden */
+  google?: GoogleApi
+  /** Zeitzone für Kalender, z. B. Europe/Berlin */
+  timeZone?: string
 }
 
 export type Emit = <K extends keyof HeliosEvents>(event: K, payload: HeliosEvents[K]) => void
@@ -138,6 +143,10 @@ export class HeliosCore {
     await this.projectFiles.setGoal(p.name, goal, due)
     this.log('info', `Projekt ${p.name}: Ziel und Termin gespeichert`)
     return this.projectFiles.info(p)
+  }
+
+  private tz(): string {
+    return this.toolEnv?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'Europe/Berlin'
   }
 
   /** Anzahl heute fälliger Karteikarten. */
@@ -250,6 +259,12 @@ export class HeliosCore {
           workDir: this.toolEnv.workDir,
           blockedDirs: this.toolEnv.blockedDirs,
           confirm: async (req) => (await this.interact(chatId, { kind: 'confirm', ...req }, controller.signal)).ok,
+          choose: async (req) => {
+            const a = await this.interact(chatId, { kind: 'confirm', ...req }, controller.signal)
+            // Nur Möglichkeiten aus der Anfrage zählen; „nein“ oder Abbruch = null
+            const c = req.choices.find((x) => x.value === a.choice)
+            return a.ok && c ? c.value : null
+          },
           interact: (req) => this.interact(chatId, req, controller.signal),
           log: (level, text) => this.log(level, text)
         }
@@ -274,7 +289,8 @@ export class HeliosCore {
                   changed: () => void this.dueCards().then((due) => this.emit('learn:changed', { due }))
                 })
               ]
-            : [])
+            : []),
+          ...(this.toolEnv.google?.connected() ? googleTools(this.toolEnv.google, this.tz(), () => isoDay(this.now())) : [])
         ]
         runner = new ToolRunner(tools, ctx, onStep)
         if (providerId === 'claude-code' && this.toolEnv.mcp) session = await this.toolEnv.mcp.open(runner)
@@ -285,7 +301,9 @@ export class HeliosCore {
       const brief = vaultOk && project ? await projectBrief(this.projectFiles, project, this.now()).catch(() => '') : ''
       const system = buildSystemPrompt({
         rules, memory, includeMemory, projectName: this.projectName(chat.projectId), now: this.now(), depth,
-        tools: !!runner, vault: vaultOk, projectBrief: brief, learnMode: !!chat.learnMode
+        tools: !!runner, vault: vaultOk, projectBrief: brief, learnMode: !!chat.learnMode,
+        google: runner && this.toolEnv?.google?.connected() ? { email: s.google.email } : undefined,
+        timeZone: this.tz()
       })
       let raw = ''
       const answer = await provider.send({
@@ -359,7 +377,11 @@ export class HeliosCore {
             this.pending = null
             signal.removeEventListener('abort', onAbort)
             this.emit('agent:interaction', { chatId, interaction: null })
-            if (isConfirm) this.log('confirm', `${(answer as { ok: boolean }).ok ? 'Erlaubt' : 'Abgelehnt'}: ${(req as { title: string }).title}`)
+            if (isConfirm) {
+              const a = answer as { ok: boolean; choice?: string }
+              const label = (req as { choices?: { value: string; label: string }[] }).choices?.find((c) => c.value === a.choice)?.label
+              this.log('confirm', `${a.ok ? (label ? `Gewählt „${label}“` : 'Erlaubt') : 'Abgelehnt'}: ${(req as { title: string }).title}`)
+            }
             this.setState(chatId, 'thinking')
             resolve(answer)
           }

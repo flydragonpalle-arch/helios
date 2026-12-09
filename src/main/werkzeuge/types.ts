@@ -1,6 +1,6 @@
 // Gemeinsame Typen der Werkzeuge.
 
-import type { Interaction, InteractionAnswer, LogLevel } from '../../shared/types'
+import type { ConfirmChoice, Interaction, InteractionAnswer, LogLevel } from '../../shared/types'
 
 /** Was eine Bestätigung (Stufe Gelb) dem Nutzer zeigt. */
 export interface ConfirmRequest {
@@ -8,6 +8,10 @@ export interface ConfirmRequest {
   title: string
   detail: string
   note?: string
+}
+
+export interface ChoiceRequest extends ConfirmRequest {
+  choices: ConfirmChoice[]
 }
 
 /** Umgebung, in der ein Werkzeug läuft. Wird pro Anfrage vom Kern erzeugt. */
@@ -23,6 +27,8 @@ export interface ToolContext {
   blockedDirs: string[]
   /** Fragt den Nutzer (rote Box mit [j]/[n]). true = erlaubt. */
   confirm(req: ConfirmRequest): Promise<boolean>
+  /** Wie confirm, aber mit mehreren Möglichkeiten. Liefert den value der Wahl oder null (nein/abgebrochen). */
+  choose(req: ChoiceRequest): Promise<string | null>
   /** Wartet auf eine Eingabe im Chat (Plan-Freigabe, Quiz, Karteikarten). */
   interact<K extends InteractionRequest['kind']>(req: Extract<InteractionRequest, { kind: K }>): Promise<Extract<InteractionAnswer, { kind: K }>>
   log(level: LogLevel, text: string): void

@@ -281,7 +281,7 @@ function workingLabel(plan: Plan | null): string {
 function InteractionBox({ i, quiz, onAnswer }: { i: Interaction; quiz: QuizItem[]; onAnswer: (id: string, a: InteractionAnswer) => void }) {
   switch (i.kind) {
     case 'confirm':
-      return <ToolConfirmBox key={i.id} c={i} onAnswer={(id, ok) => onAnswer(id, { kind: 'confirm', ok })} />
+      return <ToolConfirmBox key={i.id} c={i} onAnswer={(id, ok, choice) => onAnswer(id, { kind: 'confirm', ok, ...(choice ? { choice } : {}) })} />
     case 'plan':
       return <PlanApproveBox key={i.id} id={i.id} plan={i.plan} reason={i.reason} onAnswer={onAnswer} />
     case 'quiz': {
@@ -295,8 +295,15 @@ function InteractionBox({ i, quiz, onAnswer }: { i: Interaction; quiz: QuizItem[
 }
 
 /** Rote Box: Helios will etwas tun, das deine Bestätigung braucht (Stufe Gelb). */
-function ToolConfirmBox({ c, onAnswer }: { c: ToolConfirm; onAnswer: (id: string, yes: boolean) => void }) {
+function ToolConfirmBox({ c, onAnswer }: { c: ToolConfirm; onAnswer: (id: string, yes: boolean, choice?: string) => void }) {
+  const choices = c.choices ?? []
   useKeys((k) => {
+    if (choices.length) {
+      const hit = choices.find((x) => x.key === k)
+      if (!hit && k !== 'n') return
+      onAnswer(c.id, !!hit && hit.value !== 'nein', hit?.value)
+      return true
+    }
     if (k !== 'j' && k !== 'n') return
     onAnswer(c.id, k === 'j')
     return true
@@ -306,11 +313,22 @@ function ToolConfirmBox({ c, onAnswer }: { c: ToolConfirm; onAnswer: (id: string
       <span className="cb-title">! bestätigung nötig · {c.title}</span>
       <pre className="cb-detail">{c.detail}</pre>
       {c.note && <span className="muted small">{c.note}</span>}
-      <div className="cb-actions">
-        <button className="btn-yes" onClick={() => onAnswer(c.id, true)}>[j] ja, ausführen</button>
-        <button className="btn-no" onClick={() => onAnswer(c.id, false)}>[n] nein</button>
-        <span className="muted small">oder Taste j / n</span>
-      </div>
+      {choices.length ? (
+        <div className="cb-actions">
+          {choices.map((x, i) => (
+            <button key={x.value} className={i === 0 ? 'btn-yes' : 'btn-no'} onClick={() => onAnswer(c.id, x.value !== 'nein', x.value)}>
+              [{x.key}] {x.label}
+            </button>
+          ))}
+          <span className="muted small">oder Taste {choices.map((x) => x.key).join(' / ')}</span>
+        </div>
+      ) : (
+        <div className="cb-actions">
+          <button className="btn-yes" onClick={() => onAnswer(c.id, true)}>[j] ja, ausführen</button>
+          <button className="btn-no" onClick={() => onAnswer(c.id, false)}>[n] nein</button>
+          <span className="muted small">oder Taste j / n</span>
+        </div>
+      )}
     </div>
   )
 }
