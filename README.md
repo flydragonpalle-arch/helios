@@ -5,6 +5,8 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 *Omnia videt, nihil celat.* Er sieht alles und verbirgt nichts.
 
 - Anforderungsprofil: [docs/ANFORDERUNGSPROFIL.md](docs/ANFORDERUNGSPROFIL.md)
+- Wegweiser, was wo steht: [WEGWEISER.md](WEGWEISER.md)
+- Stufen: [docs/stufen/](docs/stufen/)
 - Vorschau: [docs/vorschau/](docs/vorschau/)
 
 ## Stand: Stufe 1 (Fundament)
@@ -44,7 +46,4 @@ npm run dist:mac
 
 ## Aufbau
 
-- `src/main/`: Hauptprozess (Gehirne, Obsidian, Speicher, Sicherheitsregeln)
-- `src/preload/`: sichere Brücke zur Oberfläche
-- `src/renderer/`: Oberfläche (React)
-- `tests/`: automatische Tests
+Jeder Baustein hat einen eigenen Ordner mit einer kurzen README. Die Übersicht steht in [WEGWEISER.md](WEGWEISER.md).

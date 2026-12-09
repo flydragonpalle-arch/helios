@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { AgentState, ChatSummary, Settings } from '../../../shared/types'
-import { cleanError } from '../lib/errors'
-import { Avatar, STATE_LABEL } from './Avatar'
+import { cleanError } from '../hilfen/errors'
+import { Avatar, STATE_LABEL } from '../avatar/Avatar'
 
 interface Props {
   settings: Settings

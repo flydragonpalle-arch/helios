@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AgentState, AnswerDepth, Chat, ChatMessage, MemoryKind, ProviderId } from '../../../shared/types'
-import { RichText } from '../lib/richText'
+import { RichText } from './richText'
 
 const PROVIDER_LABEL: Record<ProviderId, string> = { 'claude-code': 'Claude Code', gemini: 'Gemini' }
 

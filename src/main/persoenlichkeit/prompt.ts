@@ -1,6 +1,6 @@
 // Baut den System-Prompt und den Gesprächsverlauf für die Anbieter.
 
-import type { AnswerDepth, ChatMessage, MemoryEntry } from '../shared/types'
+import type { AnswerDepth, ChatMessage, MemoryEntry } from '../../shared/types'
 import { SYSTEM_RULES } from './personality'
 
 export interface PromptContext {

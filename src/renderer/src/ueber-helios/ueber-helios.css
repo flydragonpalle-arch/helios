@@ -1,0 +1,25 @@
+/* Seite „Über Helios“: Mythos, Motto, Schriften Cinzel und Cormorant. */
+
+/* ---------- Über Helios ---------- */
+.about { background: radial-gradient(ellipse at 50% 0%, #2a1806 0%, #0d0905 55%); padding: 0; }
+.about-page { width: min(1120px, 100%); padding: 56px 64px 72px; font-family: 'Cormorant Garamond', Georgia, serif; color: #f3e3c3; position: relative; height: fit-content; }
+.about-close { position: absolute; top: 20px; right: 24px; font-family: Inter, sans-serif; font-size: 13px; }
+.about-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.sun { filter: drop-shadow(0 0 18px #ff9f1c88); }
+.greek { font-family: 'GFS Didot', serif; font-size: 28px; color: var(--gold); }
+.big { margin: 0; font-size: 68px; line-height: 1; letter-spacing: 0.12em; color: var(--ink); font-weight: 700; }
+.motto { margin: 6px 0 0; font-style: italic; font-size: 26px; color: var(--gold); }
+.motto-de { margin: 0; font-size: 19px; color: var(--muted); }
+.meander { height: 18px; margin: 36px 0; background:
+  repeating-linear-gradient(90deg, #ff9f1cb3 0 2px, transparent 2px 36px) 0 0 / 36px 18px,
+  linear-gradient(#ff9f1cb3, #ff9f1cb3) 0 100% / 100% 2px no-repeat,
+  linear-gradient(#ff9f1cb3, #ff9f1cb3) 0 0 / 100% 2px no-repeat; opacity: 0.7; }
+.about-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; }
+.about-cols h2 { margin: 0 0 18px; color: var(--gold); font-size: 28px; letter-spacing: 0.06em; }
+.about-item, .about-card { margin-bottom: 20px; }
+.about-item h3, .about-card h3 { margin: 0 0 4px; color: var(--orange); font-size: 16px; font-weight: 500; letter-spacing: 0.08em; }
+.about-item p, .about-card p { margin: 0; font-size: 19px; line-height: 1.5; }
+.about-card { padding: 16px 20px; border: 1px solid #ff9f1c44; border-radius: 4px; background: #140e0799; }
+.about-card.red { border-color: #ff5a4d66; background: #1f0d0999; }
+.about-card.red h3 { color: #ff7a6d; }
+@media (max-width: 900px) { .about-cols { grid-template-columns: minmax(0, 1fr); } }

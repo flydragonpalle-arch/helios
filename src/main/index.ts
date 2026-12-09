@@ -6,12 +6,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AnswerDepth, HeliosEvents, MemoryEntry, MemoryKind, ProviderCheck, ProviderId, Settings } from '../shared/types'
-import { HeliosCore, type Emit } from './core'
-import { ClaudeCodeProvider, findClaude } from './providers/claudeCode'
-import { GeminiProvider, listGeminiModels } from './providers/gemini'
-import { SecretStore } from './secrets'
-import { ChatStore, SettingsStore } from './store'
-import { detectVaults, VaultService } from './vault'
+import { HeliosCore, type Emit } from './kern/core'
+import { ClaudeCodeProvider, findClaude } from './gehirn/claudeCode'
+import { GeminiProvider, listGeminiModels } from './gehirn/gemini'
+import { SecretStore } from './speicher/secrets'
+import { ChatStore, SettingsStore } from './speicher/store'
+import { detectVaults, VaultService } from './obsidian/vault'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 let win: BrowserWindow | null = null

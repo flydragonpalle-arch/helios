@@ -2,7 +2,7 @@
 // Jede Erinnerung ist eine Zeile "- Text". Alles andere in der Datei
 // (Überschrift, eigene Notizen) bleibt beim Schreiben erhalten.
 
-import type { MemoryEntry, MemoryKind } from '../shared/types'
+import type { MemoryEntry, MemoryKind } from '../../shared/types'
 
 export const MEMORY_FILES: Record<MemoryKind, { file: string; title: string; intro: string }> = {
   vorlieben: {

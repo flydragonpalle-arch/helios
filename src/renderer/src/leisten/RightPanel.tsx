@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LogEntry, MemoryEntry, MemoryKind } from '../../../shared/types'
-import { cleanError } from '../lib/errors'
+import { cleanError } from '../hilfen/errors'
 
 interface Props {
   logs: LogEntry[]

@@ -2,9 +2,9 @@
 
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { Chat, DetectedVault, LogEntry, MemoryEntry, MemoryKind, VaultStatus } from '../shared/types'
-import { DEFAULT_RULES } from './personality'
-import { MEMORY_FILES, emptyMemoryFile, parseMemory } from './memory'
+import type { Chat, DetectedVault, LogEntry, MemoryEntry, MemoryKind, VaultStatus } from '../../shared/types'
+import { DEFAULT_RULES } from '../persoenlichkeit/personality'
+import { MEMORY_FILES, emptyMemoryFile, parseMemory } from '../gedaechtnis/memory'
 
 export const AGENT_DIR = 'Agent'
 export const SUBDIRS = ['Chats', 'Gedächtnis', 'Projekte', 'Protokoll', 'Helios'] as const

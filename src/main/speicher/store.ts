@@ -2,8 +2,8 @@
 
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { Chat, ChatSummary, Settings } from '../shared/types'
-import { DEFAULT_GEMINI_MODEL } from './providers/gemini'
+import type { Chat, ChatSummary, Settings } from '../../shared/types'
+import { DEFAULT_GEMINI_MODEL } from '../gehirn/gemini'
 
 export const DEFAULT_SETTINGS: Settings = {
   setupDone: false,

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { DetectedVault, ProviderCheck, Settings, VaultStatus } from '../../../shared/types'
 import { helios } from '../api'
-import { cleanError } from '../lib/errors'
+import { cleanError } from '../hilfen/errors'
 
 export function VaultSection({ settings, onSettings, onReady }: {
   settings: Settings

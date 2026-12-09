@@ -5,14 +5,14 @@ import { randomUUID } from 'node:crypto'
 import type {
   AgentState, AnswerDepth, Chat, ChatMessage, ChatSummary, HeliosEvents, LogEntry, LogLevel,
   MemoryEntry, MemoryKind, Project, ProviderId, SendResult, Settings
-} from '../shared/types'
-import { extractProposals, hidePartialMarker } from './markers'
-import { addMemoryLine, editMemoryLine, looksSensitive } from './memory'
-import { DEFAULT_RULES } from './personality'
-import { buildSystemPrompt, conversationFor } from './prompt'
-import { ProviderError, type Provider } from './providers/types'
-import type { ChatStore, SettingsStore } from './store'
-import type { VaultService } from './vault'
+} from '../../shared/types'
+import { extractProposals, hidePartialMarker } from '../gedaechtnis/markers'
+import { addMemoryLine, editMemoryLine, looksSensitive } from '../gedaechtnis/memory'
+import { DEFAULT_RULES } from '../persoenlichkeit/personality'
+import { buildSystemPrompt, conversationFor } from '../persoenlichkeit/prompt'
+import { ProviderError, type Provider } from '../gehirn/types'
+import type { ChatStore, SettingsStore } from '../speicher/store'
+import type { VaultService } from '../obsidian/vault'
 
 export type Emit = <K extends keyof HeliosEvents>(event: K, payload: HeliosEvents[K]) => void
 

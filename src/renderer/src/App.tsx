@@ -3,12 +3,14 @@ import type {
   AgentState, AnswerDepth, Chat, ChatSummary, LogEntry, MemoryEntry, MemoryKind, Settings, UsageInfo
 } from '../../shared/types'
 import { helios } from './api'
-import { ChatView, type PendingConsent } from './components/ChatView'
-import { AboutView, SettingsView, SetupView } from './components/Overlays'
-import { RightPanel } from './components/RightPanel'
-import { Sidebar } from './components/Sidebar'
-import { TopBar } from './components/TopBar'
-import { cleanError } from './lib/errors'
+import { ChatView, type PendingConsent } from './chat/ChatView'
+import { SettingsView } from './einstellungen/SettingsView'
+import { SetupView } from './einstellungen/SetupView'
+import { AboutView } from './ueber-helios/AboutView'
+import { RightPanel } from './leisten/RightPanel'
+import { Sidebar } from './leisten/Sidebar'
+import { TopBar } from './leisten/TopBar'
+import { cleanError } from './hilfen/errors'
 
 type View = 'chat' | 'settings' | 'about'
 
