@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AnswerDepth, HeliosEvents, MemoryEntry, MemoryKind, ProviderCheck, ProviderId, Settings } from '../shared/types'
 import { HeliosCore, type Emit } from './kern/core'
-import { ClaudeCodeProvider, findClaude } from './gehirn/claudeCode'
+import { ClaudeCodeProvider, cleanEnv, findClaude } from './gehirn/claudeCode'
 import { GeminiProvider, listGeminiModels } from './gehirn/gemini'
 import { SecretStore } from './speicher/secrets'
 import { ChatStore, SettingsStore } from './speicher/store'
@@ -107,7 +107,7 @@ async function boot(): Promise<void> {
     const bin = await findClaude(settings.get().claudeCode.path)
     if (!bin) return { ok: false, detail: 'Claude Code nicht gefunden' }
     const version = await new Promise<string>((resolve) =>
-      execFile(bin, ['--version'], { timeout: 10000 }, (err, out) => resolve(err ? '' : String(out).trim()))
+      execFile(bin, ['--version'], { timeout: 10000, env: cleanEnv(bin) },(err, out) => resolve(err ? '' : String(out).trim()))
     )
     return version ? { ok: true, detail: `${version} · ${bin}` } : { ok: false, detail: `Gefunden unter ${bin}, aber nicht startbar` }
   })

@@ -175,7 +175,7 @@ export class HeliosCore {
       if (reply.proposals.length) this.log('confirm', 'Gedächtnis-Vorschlag wartet auf deine Bestätigung')
     } catch (e) {
       const err = e instanceof ProviderError ? e : new ProviderError(e instanceof Error ? e.message : String(e))
-      reply.error = err.hint ? `${err.message} ${err.hint}` : err.message
+      reply.error = err.hint ? `${err.message.replace(/\s+$/, '')}${/[.!?:]$/.test(err.message.trim()) ? '' : '.'} ${err.hint}` : err.message
       this.log(controller.signal.aborted ? 'warn' : 'error', controller.signal.aborted ? 'Antwort abgebrochen' : err.message)
     } finally {
       this.busy = null

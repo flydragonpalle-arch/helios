@@ -118,7 +118,7 @@ export class ClaudeCodeProvider implements Provider {
     return new Promise<string>((resolve, reject) => {
       const child = spawn(bin, claudeArgs(req.system, cfg.model), {
         cwd: this.workDir,
-        env: { ...process.env, PATH: `${path.dirname(bin)}:${process.env.PATH ?? '/usr/bin:/bin'}` },
+        env: cleanEnv(bin),
         stdio: ['pipe', 'pipe', 'pipe']
       })
       let buf = ''
@@ -148,6 +148,17 @@ export class ClaudeCodeProvider implements Provider {
       child.stdin.end(input)
     })
   }
+}
+
+/** Variablen, die eine fremde Claude-Sitzung setzt (z. B. wenn Helios aus Claude Code heraus gestartet wurde).
+ *  Sie würden das Programm "claude" auf deren Anmeldung umlenken statt auf deine eigene. */
+const FOREIGN_SESSION_VARS = /^(CLAUDE|ANTHROPIC_|USE_STAGING_OAUTH$|USE_LOCAL_OAUTH$)/
+
+export function cleanEnv(bin: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {}
+  for (const [k, v] of Object.entries(env)) if (!FOREIGN_SESSION_VARS.test(k)) out[k] = v
+  out.PATH = `${path.dirname(bin)}:${env.PATH ?? '/usr/bin:/bin'}`
+  return out
 }
 
 function explain(msg: string): ProviderError {

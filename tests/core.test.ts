@@ -7,7 +7,7 @@ import { HeliosCore, makeTitle } from '../src/main/kern/core'
 import { extractProposals, hidePartialMarker } from '../src/main/gedaechtnis/markers'
 import { addMemoryLine, editMemoryLine, looksSensitive, parseMemory } from '../src/main/gedaechtnis/memory'
 import { buildSystemPrompt, transcriptText, wrapData } from '../src/main/persoenlichkeit/prompt'
-import { claudeArgs, handleStreamLine, type StreamState } from '../src/main/gehirn/claudeCode'
+import { claudeArgs, cleanEnv, handleStreamLine, type StreamState } from '../src/main/gehirn/claudeCode'
 import type { Provider, ProviderRequest } from '../src/main/gehirn/types'
 import { ChatStore, SettingsStore } from '../src/main/speicher/store'
 import { VaultService, chatFileName, renderChatNote, safeFileName } from '../src/main/obsidian/vault'
@@ -86,6 +86,12 @@ describe('Claude Code', () => {
     expect(a.slice(a.indexOf('--system-prompt'), a.indexOf('--system-prompt') + 2)).toEqual(['--system-prompt', 'SYS'])
     expect(a.slice(-2)).toEqual(['--model', 'sonnet'])
     expect(claudeArgs('S', '')).not.toContain('--model')
+  })
+  it('gibt keine Anmeldung einer fremden Claude-Sitzung weiter', () => {
+    const env = cleanEnv('/Users/x/.local/bin/claude', {
+      HOME: '/Users/x', PATH: '/usr/bin', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'a', ANTHROPIC_BASE_URL: 'b', USE_STAGING_OAUTH: '1', LANG: 'de_DE'
+    })
+    expect(env).toEqual({ HOME: '/Users/x', PATH: '/Users/x/.local/bin:/usr/bin', LANG: 'de_DE' })
   })
   it('liest den Stream: Text, Ergebnis, Abo-Auslastung, Fehler', () => {
     const st: StreamState = { text: '', result: null, error: null }
