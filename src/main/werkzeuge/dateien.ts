@@ -78,26 +78,37 @@ function needsAsk(p: string, ctx: Pick<ToolContext, 'home' | 'vaultPath'>): stri
 /** Prüft beide Varianten (wie angegeben und nach Auflösen von Symlinks); die strengere gilt. */
 type AccessCtx = Pick<ToolContext, 'home' | 'vaultPath' | 'blockedDirs' | 'workDir'>
 
+/** Dieselben Ordner mit aufgelösten Symlinks (z. B. /var → /private/var auf macOS). */
+async function resolvedCtx(ctx: AccessCtx): Promise<AccessCtx> {
+  return {
+    home: await realPath(ctx.home),
+    vaultPath: ctx.vaultPath ? await realPath(ctx.vaultPath) : null,
+    workDir: await realPath(ctx.workDir),
+    blockedDirs: await Promise.all(ctx.blockedDirs.map(realPath))
+  }
+}
+
 export async function readAccess(raw: string, ctx: AccessCtx): Promise<{ path: string; access: Access; reason?: string }> {
   const abs = expandPath(raw, ctx.home)
   const real = await realPath(abs)
-  // Der eigene Arbeitsordner von Helios (Ergebnisse von Code) ist immer frei.
-  if (inside(abs, ctx.workDir) && inside(real, ctx.workDir)) return { path: abs, access: 'frei' }
-  for (const p of [abs, real]) if (isBlocked(p, ctx)) return { path: abs, access: 'gesperrt', reason: 'enthält Zugangsdaten oder Schlüssel' }
-  const reason = needsAsk(abs, ctx) ?? needsAsk(real, ctx)
+  const rctx = await resolvedCtx(ctx)
+  // Der eigene Arbeitsordner von Helios (Ergebnisse von Code) ist immer frei, auch wenn er im gesperrten App-Ordner liegt.
+  if (inside(abs, ctx.workDir) && inside(real, rctx.workDir)) return { path: abs, access: 'frei' }
+  if (isBlocked(abs, ctx) || isBlocked(real, rctx)) return { path: abs, access: 'gesperrt', reason: 'enthält Zugangsdaten oder Schlüssel' }
+  const reason = needsAsk(abs, ctx) ?? needsAsk(real, rctx)
   return reason ? { path: abs, access: 'fragen', reason } : { path: abs, access: 'frei' }
 }
 
 export async function writeAccess(raw: string, ctx: AccessCtx): Promise<{ path: string; access: Access; reason?: string }> {
   const abs = expandPath(raw, ctx.home)
   const real = await realPath(abs)
-  if (inside(abs, ctx.workDir) && inside(real, ctx.workDir)) return { path: abs, access: 'frei' }
-  for (const p of [abs, real]) {
-    if (isBlocked(p, ctx)) return { path: abs, access: 'gesperrt', reason: 'enthält Zugangsdaten oder Schlüssel' }
-    if (!inside(p, ctx.home)) return { path: abs, access: 'gesperrt', reason: 'liegt außerhalb deines Benutzerordners' }
-  }
+  const rctx = await resolvedCtx(ctx)
+  if (inside(abs, ctx.workDir) && inside(real, rctx.workDir)) return { path: abs, access: 'frei' }
+  if (isBlocked(abs, ctx) || isBlocked(real, rctx)) return { path: abs, access: 'gesperrt', reason: 'enthält Zugangsdaten oder Schlüssel' }
+  if (!inside(abs, ctx.home) || !inside(real, rctx.home)) return { path: abs, access: 'gesperrt', reason: 'liegt außerhalb deines Benutzerordners' }
   const agent = ctx.vaultPath ? path.join(ctx.vaultPath, 'Agent') : null
-  if (agent && inside(abs, agent) && inside(real, agent)) return { path: abs, access: 'frei' }
+  const ragent = rctx.vaultPath ? path.join(rctx.vaultPath, 'Agent') : null
+  if (agent && ragent && inside(abs, agent) && inside(real, ragent)) return { path: abs, access: 'frei' }
   return { path: abs, access: 'fragen', reason: 'Schreiben außerhalb von Agent/' }
 }
 
