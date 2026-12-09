@@ -32,11 +32,12 @@ export function SettingsView({ settings, onSettings, onClose }: { settings: Sett
           <div className="set-block">
             <h3>Sicherheit</h3>
             <ul className="plain">
-              <li><b>Grün</b> (selbstständig): antworten, zusammenfassen, in Agent/ speichern</li>
-              <li><b>Gelb</b> (Bestätigung): Erinnerungen speichern, Chats an Gemini senden, Agent/ anlegen</li>
+              <li><b>Grün</b> (selbstständig): antworten, Websuche, Webseiten lesen, Rechner, Dateien in deinem Benutzerordner lesen, in Agent/ speichern</li>
+              <li><b>Gelb</b> (Bestätigung): Dateien schreiben, Code und Terminal-Befehle ausführen, private Obsidian-Notizen und ~/Library lesen, Erinnerungen speichern, Chats an Gemini senden</li>
+              <li><b>Gesperrt</b>: Schlüssel und Zugangsdaten (.ssh, .env, Schlüsselbund, Browser-Passwörter), sudo, Schreiben außerhalb deines Benutzerordners</li>
               <li><b>Rot</b> (Masterpasswort): Käufe, Überweisungen, Handel, Passwörter. Kommt in Stufe 4.</li>
             </ul>
-            <p className="muted small">Schlüssel liegen verschlüsselt im macOS-Schlüsselbund. Jede Aktion steht im Protokoll.</p>
+            <p className="muted small">Höchstens 15 Werkzeug-Schritte pro Anfrage. Schlüssel liegen verschlüsselt im macOS-Schlüsselbund. Jede Aktion steht im Protokoll.</p>
           </div>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AgentState, AnswerDepth, Chat, ChatMessage, MemoryKind, ProviderId } from '../../../shared/types'
+import type { AgentState, AnswerDepth, Chat, ChatMessage, MemoryKind, ProviderId, ToolConfirm, ToolStep } from '../../../shared/types'
 import { RichText } from './richText'
 
 const PROVIDER_LABEL: Record<ProviderId, string> = { 'claude-code': 'Claude Code', gemini: 'Gemini' }
@@ -17,11 +17,16 @@ interface Props {
   state: AgentState
   busy: boolean
   streaming: { messageId: string; text: string } | null
+  /** Werkzeug-Schritte der Antwort, die gerade entsteht */
+  liveSteps: ToolStep[]
+  /** Aktion, die auf [j]/[n] wartet */
+  toolConfirm: ToolConfirm | null
   consent: PendingConsent | null
   notice: string
   onSend: (text: string, depth?: AnswerDepth) => void
   onCancel: () => void
   onConsent: (yes: boolean) => void
+  onToolConfirm: (id: string, yes: boolean) => void
   onProposal: (messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) => void
   onOpenNote: (rel: string) => void
 }
@@ -35,7 +40,7 @@ export function ChatView(p: Props) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length, p.streaming?.text, p.consent])
+  }, [messages.length, p.streaming?.text, p.consent, p.liveSteps.length, p.toolConfirm])
 
   useEffect(() => {
     if (!p.busy) inputRef.current?.focus()
@@ -80,17 +85,25 @@ export function ChatView(p: Props) {
           )
         )}
         {p.busy && (
-          <div className="msg msg-agent">
-            <span className="pr-agent">helios &gt;</span>{' '}
-            {p.streaming?.text ? (
-              <>
-                <RichText text={p.streaming.text} />
-                <span className="cursor" aria-hidden="true" />
-              </>
-            ) : (
-              <span className="thinking">[denkt nach] {PROVIDER_LABEL[p.provider]} …</span>
+          <>
+            <Steps steps={p.liveSteps} />
+            {p.toolConfirm && <ToolConfirmBox c={p.toolConfirm} onAnswer={p.onToolConfirm} />}
+            {!p.toolConfirm && (
+              <div className="msg msg-agent">
+                <span className="pr-agent">helios &gt;</span>{' '}
+                {p.streaming?.text ? (
+                  <>
+                    <RichText text={p.streaming.text} />
+                    <span className="cursor" aria-hidden="true" />
+                  </>
+                ) : (
+                  <span className="thinking">
+                    {p.state === 'tool' ? '[arbeitet] Werkzeug läuft …' : `[denkt nach] ${PROVIDER_LABEL[p.provider]} …`}
+                  </span>
+                )}
+              </div>
             )}
-          </div>
+          </>
         )}
         {p.consent && (
           <div className="confirm-box red" role="alertdialog" aria-label="Bestätigung nötig">
@@ -117,7 +130,10 @@ export function ChatView(p: Props) {
           aria-label="Nachricht an Helios"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (p.toolConfirm && !draft && (e.key === 'j' || e.key === 'n')) {
+              e.preventDefault()
+              p.onToolConfirm(p.toolConfirm.id, e.key === 'j')
+            } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               send()
             } else if (e.key === 'Escape' && p.busy) {
@@ -153,7 +169,12 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
     )
   }
   if (m.error) {
-    return <div className="msg msg-error">[fehler] {m.error}</div>
+    return (
+      <>
+        <Steps steps={m.steps ?? []} />
+        <div className="msg msg-error">[fehler] {m.error}</div>
+      </>
+    )
   }
   const copy = async () => {
     try {
@@ -165,6 +186,8 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
     }
   }
   return (
+    <>
+    <Steps steps={m.steps ?? []} />
     <div className="msg msg-agent">
       <span className="pr-agent">helios &gt;</span> <RichText text={m.text} />
       {m.proposals?.map((pr) =>
@@ -196,6 +219,40 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
           </>
         )}
         <button className="act" onClick={copy}>{copied ? '[kopiert]' : '[kopieren]'}</button>
+      </div>
+    </div>
+    </>
+  )
+}
+
+const STEP_SUFFIX: Record<ToolStep['status'], string> = { running: ' …', ok: '', error: ' · fehler', denied: ' · abgelehnt' }
+
+/** Türkise Werkzeugzeilen, z. B. [websuche] Wetter Berlin */
+function Steps({ steps }: { steps: ToolStep[] }) {
+  if (!steps.length) return null
+  return (
+    <div className="steps" aria-label="Werkzeug-Schritte">
+      {steps.map((s) => (
+        <div key={s.id} className={`step step-${s.status}`} title={s.summary}>
+          <span className="step-tag">[{s.tool}]</span> <span className="step-label">{s.label}</span>
+          <span className="step-suffix">{s.status === 'denied' && s.summary === 'gesperrt' ? ' · gesperrt' : STEP_SUFFIX[s.status]}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Rote Box: Helios will etwas tun, das deine Bestätigung braucht (Stufe Gelb). */
+function ToolConfirmBox({ c, onAnswer }: { c: ToolConfirm; onAnswer: (id: string, yes: boolean) => void }) {
+  return (
+    <div className="confirm-box red tool-confirm" role="alertdialog" aria-label="Bestätigung nötig">
+      <span className="cb-title">! bestätigung nötig · {c.title}</span>
+      <pre className="cb-detail">{c.detail}</pre>
+      {c.note && <span className="muted small">{c.note}</span>}
+      <div className="cb-actions">
+        <button className="btn-yes" onClick={() => onAnswer(c.id, true)}>[j] ja, ausführen</button>
+        <button className="btn-no" onClick={() => onAnswer(c.id, false)}>[n] nein</button>
+        <span className="muted small">oder Taste j / n</span>
       </div>
     </div>
   )

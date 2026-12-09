@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type {
   AgentState, AnswerDepth, Chat, ChatMessage, ChatSummary, HeliosEvents, LogEntry, LogLevel,
-  MemoryEntry, MemoryKind, Project, ProviderId, SendResult, Settings
+  MemoryEntry, MemoryKind, Project, ProviderId, SendResult, Settings, ToolConfirm, ToolStep
 } from '../../shared/types'
 import { extractProposals, hidePartialMarker } from '../gedaechtnis/markers'
 import { addMemoryLine, editMemoryLine, looksSensitive } from '../gedaechtnis/memory'
@@ -13,6 +13,19 @@ import { buildSystemPrompt, conversationFor } from '../persoenlichkeit/prompt'
 import { ProviderError, type Provider } from '../gehirn/types'
 import type { ChatStore, SettingsStore } from '../speicher/store'
 import type { VaultService } from '../obsidian/vault'
+import { baseTools, ToolRunner, type ConfirmRequest, type ToolContext } from '../werkzeuge'
+import type { HeliosMcpServer } from '../werkzeuge/mcpServer'
+
+/** Wo Werkzeuge laufen dürfen. Ohne diese Angabe antwortet Helios ohne Werkzeuge. */
+export interface ToolEnvironment {
+  home: string
+  /** Arbeitsordner für Code */
+  workDir: string
+  /** Zusätzlich gesperrte Ordner (z. B. der App-Ordner mit den Schlüsseln) */
+  blockedDirs: string[]
+  /** Werkzeug-Schnittstelle für Claude Code */
+  mcp?: HeliosMcpServer
+}
 
 export type Emit = <K extends keyof HeliosEvents>(event: K, payload: HeliosEvents[K]) => void
 
@@ -23,6 +36,8 @@ const DEPTH_LABEL: Record<AnswerDepth, string> = { normal: '', more: '[+] mehr D
 export class HeliosCore {
   private busy: AbortController | null = null
   private readonly logs: LogEntry[] = []
+  private pending: { confirm: ToolConfirm; done: (ok: boolean) => void } | null = null
+  private confirmChain: Promise<unknown> = Promise.resolve()
 
   constructor(
     private readonly settings: SettingsStore,
@@ -30,7 +45,8 @@ export class HeliosCore {
     private readonly vault: VaultService,
     private readonly providers: Record<ProviderId, Provider>,
     private readonly emit: Emit,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    private readonly toolEnv?: ToolEnvironment
   ) {}
 
   // ---------- Protokoll ----------
@@ -150,14 +166,38 @@ export class HeliosCore {
     this.setState(chatId, 'thinking', PROVIDER_LABEL[providerId])
 
     const started = Date.now()
+    const provider = this.providers[providerId]
+    const steps: ToolStep[] = []
+    const onStep = (step: ToolStep) => {
+      const i = steps.findIndex((x) => x.id === step.id)
+      if (i >= 0) steps[i] = step
+      else steps.push(step)
+      this.emit('agent:step', { chatId, messageId: reply.id, step })
+      if (!this.pending) this.setState(chatId, step.status === 'running' ? 'tool' : 'thinking', PROVIDER_LABEL[providerId])
+    }
+    let runner: ToolRunner | undefined
+    let session: { url: string; close(): void } | undefined
     try {
+      if (this.toolEnv) {
+        const ctx: ToolContext = {
+          signal: controller.signal,
+          home: this.toolEnv.home,
+          vaultPath: (await this.vaultReady()) ? s.vaultPath : null,
+          workDir: this.toolEnv.workDir,
+          blockedDirs: this.toolEnv.blockedDirs,
+          confirm: (req) => this.askConfirm(chatId, req, controller.signal),
+          log: (level, text) => this.log(level, text)
+        }
+        runner = new ToolRunner([...baseTools(), ...(provider.extraTools?.() ?? [])], ctx, onStep)
+        if (providerId === 'claude-code' && this.toolEnv.mcp) session = await this.toolEnv.mcp.open(runner)
+      }
       const [rules, memory] = await Promise.all([this.rulesText(), this.memoryForPrompt()])
       const includeMemory = providerId === 'claude-code' || s.gemini.sendMemory
       const system = buildSystemPrompt({
-        rules, memory, includeMemory, projectName: this.projectName(chat.projectId), now: this.now(), depth
+        rules, memory, includeMemory, projectName: this.projectName(chat.projectId), now: this.now(), depth, tools: !!runner
       })
       let raw = ''
-      const answer = await this.providers[providerId].send({
+      const answer = await provider.send({
         system,
         messages: conversationFor(chat.messages),
         signal: controller.signal,
@@ -165,28 +205,77 @@ export class HeliosCore {
           raw += t
           this.emit('agent:delta', { chatId, messageId: reply.id, text: hidePartialMarker(raw) })
         },
-        onUsage: (u) => this.emit('usage', u)
+        onTurn: () => {
+          raw = ''
+          this.emit('agent:delta', { chatId, messageId: reply.id, text: '' })
+        },
+        onUsage: (u) => this.emit('usage', u),
+        tools: runner,
+        mcpUrl: session?.url
       })
       const { text: visible, proposals } = extractProposals(answer)
       reply.text = visible
       reply.proposals = proposals.map((p) => ({ id: randomUUID(), text: p, status: 'pending' as const }))
       const secs = ((Date.now() - started) / 1000).toFixed(1)
-      this.log('info', `Antwort von ${PROVIDER_LABEL[providerId]} (${secs} s)`)
+      const used = runner?.used ? `, ${runner.used} ${runner.used === 1 ? 'Schritt' : 'Schritte'}` : ''
+      this.log('info', `Antwort von ${PROVIDER_LABEL[providerId]} (${secs} s${used})`)
       if (reply.proposals.length) this.log('confirm', 'Gedächtnis-Vorschlag wartet auf deine Bestätigung')
     } catch (e) {
       const err = e instanceof ProviderError ? e : new ProviderError(e instanceof Error ? e.message : String(e))
       reply.error = err.hint ? `${err.message.replace(/\s+$/, '')}${/[.!?:]$/.test(err.message.trim()) ? '' : '.'} ${err.hint}` : err.message
       this.log(controller.signal.aborted ? 'warn' : 'error', controller.signal.aborted ? 'Antwort abgebrochen' : err.message)
     } finally {
+      session?.close()
       this.busy = null
     }
 
+    // Schritte, die beim Abbruch noch liefen, als abgebrochen markieren.
+    if (steps.length) reply.steps = steps.map((x) => (x.status === 'running' ? { ...x, status: 'error' as const, summary: 'abgebrochen' } : x))
     chat.messages.push(reply)
     chat.updatedAt = this.now().toISOString()
     await this.persist(chat)
     this.emit('agent:done', { chatId, chat })
     this.setState(chatId, reply.proposals?.some((p) => p.status === 'pending') ? 'confirm' : 'idle')
     return { ok: true }
+  }
+
+  // ---------- Bestätigungen (Stufe Gelb) ----------
+
+  /** Fragt den Nutzer. Mehrere Anfragen werden nacheinander gestellt, nie gleichzeitig. */
+  private askConfirm(chatId: string, req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
+    const next = this.confirmChain.then(
+      () =>
+        new Promise<boolean>((resolve) => {
+          if (signal.aborted) return resolve(false)
+          const confirm: ToolConfirm = { id: randomUUID(), chatId, tool: req.tool, title: req.title, detail: req.detail, note: req.note }
+          const onAbort = () => done(false)
+          const done = (ok: boolean) => {
+            if (this.pending?.confirm.id !== confirm.id) return
+            this.pending = null
+            signal.removeEventListener('abort', onAbort)
+            this.emit('agent:confirm', { chatId, confirm: null })
+            this.log('confirm', `${ok ? 'Erlaubt' : 'Abgelehnt'}: ${req.title}`)
+            this.setState(chatId, ok ? 'tool' : 'thinking')
+            resolve(ok)
+          }
+          signal.addEventListener('abort', onAbort, { once: true })
+          this.pending = { confirm, done }
+          this.emit('agent:confirm', { chatId, confirm })
+          this.setState(chatId, 'confirm', req.title)
+          this.log('confirm', `Wartet auf deine Bestätigung: ${req.title}`)
+        })
+    )
+    this.confirmChain = next.catch(() => undefined)
+    return next
+  }
+
+  /** Antwort aus der Oberfläche auf eine offene Bestätigung. */
+  answerConfirm(confirmId: string, accept: boolean): void {
+    if (this.pending?.confirm.id === confirmId) this.pending.done(accept)
+  }
+
+  pendingConfirm(): ToolConfirm | null {
+    return this.pending?.confirm ?? null
   }
 
   private setState(chatId: string | null, state: AgentState, detail?: string): void {

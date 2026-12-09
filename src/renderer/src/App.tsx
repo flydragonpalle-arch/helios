@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
-  AgentState, AnswerDepth, Chat, ChatSummary, LogEntry, MemoryEntry, MemoryKind, Settings, UsageInfo
+  AgentState, AnswerDepth, Chat, ChatSummary, LogEntry, MemoryEntry, MemoryKind, Settings, ToolConfirm, ToolStep, UsageInfo
 } from '../../shared/types'
 import { helios } from './api'
 import { ChatView, type PendingConsent } from './chat/ChatView'
@@ -21,6 +21,8 @@ export function App() {
   const [state, setState] = useState<AgentState>('idle')
   const [stateDetail, setStateDetail] = useState<string | undefined>()
   const [streaming, setStreaming] = useState<{ messageId: string; text: string } | null>(null)
+  const [liveSteps, setLiveSteps] = useState<ToolStep[]>([])
+  const [toolConfirm, setToolConfirm] = useState<ToolConfirm | null>(null)
   const [busy, setBusy] = useState(false)
   const [logs, setLogs] = useState<LogEntry[]>([])
   const [memory, setMemory] = useState<MemoryEntry[]>([])
@@ -54,6 +56,16 @@ export function App() {
       api.on('agent:delta', (e) => {
         if (e.chatId === chatRef.current?.id) setStreaming({ messageId: e.messageId, text: e.text })
       }),
+      api.on('agent:step', (e) => {
+        if (e.chatId !== chatRef.current?.id) return
+        setLiveSteps((prev) => {
+          const i = prev.findIndex((x) => x.id === e.step.id)
+          return i >= 0 ? prev.map((x, j) => (j === i ? e.step : x)) : [...prev, e.step]
+        })
+      }),
+      api.on('agent:confirm', (e) => {
+        if (e.confirm === null || e.chatId === chatRef.current?.id) setToolConfirm(e.confirm)
+      }),
       api.on('agent:done', (e) => {
         if (e.chatId === chatRef.current?.id) setChat(e.chat)
         void refreshChats()
@@ -82,6 +94,7 @@ export function App() {
     const c = await ensureChat()
     setBusy(true)
     setStreaming(null)
+    setLiveSteps([])
     try {
       const r = await helios().chats.send(c.id, text, depth)
       if (!r.ok) {
@@ -97,6 +110,8 @@ export function App() {
     } finally {
       setBusy(false)
       setStreaming(null)
+      setLiveSteps([])
+      setToolConfirm(null)
     }
   }
 
@@ -175,11 +190,14 @@ export function App() {
           state={state}
           busy={busy}
           streaming={streaming}
+          liveSteps={liveSteps}
+          toolConfirm={toolConfirm}
           consent={consent}
           notice={notice}
           onSend={(t, d) => void send(t, d)}
           onCancel={() => void helios().chats.cancel()}
           onConsent={(y) => void answerConsent(y)}
+          onToolConfirm={(id, y) => void helios().chats.confirmTool(id, y)}
           onProposal={(m, p, a, k) => void respondProposal(m, p, a, k)}
           onOpenNote={(rel) => void helios().vault.openNote(rel).catch((e) => setNotice(cleanError(e)))}
         />

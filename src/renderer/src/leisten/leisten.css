@@ -54,3 +54,9 @@ select { background: var(--bg3); border: 1px solid var(--line); border-radius: 8
 .mem-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--bg3); border: 1px solid var(--line); font-size: 13px; }
 .mem-row.editing { flex-direction: row; }
 .mem-actions { display: flex; gap: 6px; }
+
+/* Werkzeugliste links: Grün ohne Nachfrage, Gelb mit [j] */
+.tools-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.tool-chip { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.tool-chip.gruen { border-color: #5eead455; color: #b9f5ea; }
+.tool-chip.gelb { border-color: #ffd16655; color: var(--gold); }

@@ -105,13 +105,36 @@ describe('Claude Code', () => {
       'kein json',
       '{"type":"result","subtype":"success","is_error":false,"result":"Hallo"}'
     ]
-    for (const l of lines) handleStreamLine(l, st, (t) => deltas.push(t), (u) => (util = u.utilization ?? 0))
+    for (const l of lines) handleStreamLine(l, st, { onDelta: (t) => deltas.push(t), onUsage: (u) => (util = u.utilization ?? 0) })
     expect(deltas.join('')).toBe('Hallo')
     expect(st.result).toBe('Hallo')
     expect(util).toBe(0.27)
     const bad: StreamState = { text: '', result: null, error: null }
-    handleStreamLine('{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Not logged in"}', bad, () => {})
+    handleStreamLine('{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Not logged in"}', bad, { onDelta: () => {} })
     expect(bad.error).toBe('Not logged in')
+  })
+  it('erkennt Websuche und neue Antwortabschnitte', () => {
+    const st: StreamState = { text: '', result: null, error: null }
+    const tools: string[] = []
+    let turns = 0
+    const hooks = { onDelta: () => {}, onTurn: () => turns++, onBuiltinTool: (n: string, i: Record<string, unknown>) => (tools.push(`${n}:${i.query}`), tools.length < 2) }
+    const delta = (t: string) => JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: t } } })
+    handleStreamLine('{"type":"stream_event","event":{"type":"message_start"}}', st, hooks)
+    handleStreamLine(delta('Ich suche kurz.'), st, hooks)
+    handleStreamLine(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'WebSearch', input: { query: 'Wetter Berlin' } }, { type: 'tool_use', name: 'mcp__helios__rechnen', input: {} }] } }), st, hooks)
+    handleStreamLine('{"type":"stream_event","event":{"type":"message_start"}}', st, hooks)
+    handleStreamLine(delta('4 Grad.'), st, hooks)
+    expect(tools).toEqual(['WebSearch:Wetter Berlin'])
+    expect(turns).toBe(1)
+    expect(st.text).toBe('4 Grad.')
+    handleStreamLine(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'WebSearch', input: { query: 'x' } }] } }), st, hooks)
+    expect(st.limitReached).toBe(true)
+  })
+  it('gibt Claude Code nur Websuche und Helios-Werkzeuge', () => {
+    const a = claudeArgs('S', '', 'http://127.0.0.1:1/mcp/x')
+    expect(a.slice(a.indexOf('--tools'), a.indexOf('--tools') + 2)).toEqual(['--tools', 'WebSearch,WebFetch'])
+    expect(a.slice(a.indexOf('--allowedTools'), a.indexOf('--allowedTools') + 2)).toEqual(['--allowedTools', 'mcp__helios,WebSearch,WebFetch'])
+    expect(JSON.parse(a[a.indexOf('--mcp-config') + 1])).toEqual({ mcpServers: { helios: { type: 'http', url: 'http://127.0.0.1:1/mcp/x' } } })
   })
 })
 
@@ -273,6 +296,62 @@ describe('Kern', () => {
     const saved = (await core.getChat(chat.id))!
     expect(saved.messages[1].error).toBe('kaputt')
     expect(core.isBusy()).toBe(false)
+  })
+
+  it('Werkzeuge: Schritte im Chat, Bestätigung über die Oberfläche, Ergebnis als Daten', async () => {
+    const settings = (core as unknown as { settingsRef: SettingsStore }).settingsRef
+    let toolResult = ''
+    const provider: Provider = {
+      id: 'claude-code', label: 'x',
+      async send(req) {
+        expect(req.system).toContain('## Werkzeuge (fest)')
+        expect(req.system).toContain('Websuche')
+        toolResult = (await req.tools!.call('code_ausfuehren', { sprache: 'javascript', code: 'console.log(1+1)' })).text
+        req.onTurn?.()
+        req.onDelta('Ergebnis: 2')
+        return 'Ergebnis: 2'
+      }
+    }
+    const ev: { event: string; payload: any }[] = []
+    let tools!: HeliosCore
+    tools = new HeliosCore(settings, new ChatStore(path.join(dir, 'chats2')), new VaultService(() => settings.get().vaultPath),
+      { 'claude-code': provider, gemini: provider },
+      (event, payload) => {
+        ev.push({ event, payload })
+        if (event === 'agent:confirm' && (payload as any).confirm) setTimeout(() => tools.answerConfirm((payload as any).confirm.id, true), 5)
+      },
+      undefined,
+      { home: dir, workDir: path.join(dir, 'arbeit'), blockedDirs: [] })
+    const chat = await tools.createChat()
+    await tools.send(chat.id, 'Rechne 1+1 mit Code')
+    expect(toolResult).toContain('<daten quelle="werkzeug:code_ausfuehren">')
+    expect(toolResult).toContain('2')
+    const states = ev.filter((e) => e.event === 'agent:state').map((e) => e.payload.state)
+    expect(states).toEqual(expect.arrayContaining(['thinking', 'confirm', 'tool', 'idle']))
+    const saved = (await tools.getChat(chat.id))!
+    expect(saved.messages[1].steps).toEqual([expect.objectContaining({ tool: 'code', label: 'JavaScript', status: 'ok' })])
+    expect(tools.pendingConfirm()).toBeNull()
+  })
+
+  it('Abbrechen beantwortet eine offene Bestätigung mit nein', async () => {
+    const settings = (core as unknown as { settingsRef: SettingsStore }).settingsRef
+    let denied = ''
+    const provider: Provider = {
+      id: 'claude-code', label: 'x',
+      async send(req) {
+        denied = (await req.tools!.call('terminal', { befehl: 'echo hi', ordner: '~' })).text
+        return 'ok'
+      }
+    }
+    let tools!: HeliosCore
+    tools = new HeliosCore(settings, new ChatStore(path.join(dir, 'chats3')), new VaultService(() => settings.get().vaultPath),
+      { 'claude-code': provider, gemini: provider },
+      (event, payload) => { if (event === 'agent:confirm' && (payload as any).confirm) setTimeout(() => tools.cancel(), 5) },
+      undefined,
+      { home: dir, workDir: path.join(dir, 'arbeit'), blockedDirs: [] })
+    const chat = await tools.createChat()
+    await tools.send(chat.id, 'Befehl')
+    expect(denied).toMatch(/abgelehnt/)
   })
 
   it('Titel werden gekürzt', () => {

@@ -17,7 +17,11 @@ interface Props {
   onOpenAbout: () => void
 }
 
-const LATER_TOOLS = ['Websuche', 'Dateien', 'Rechner', 'Code ausführen', 'Datenanalyse']
+/** Werkzeuge ab Stufe 2. Grün = ohne Nachfrage, Gelb = mit [j]. */
+const TOOLS: [string, 'gruen' | 'gelb'][] = [
+  ['Websuche', 'gruen'], ['Webseiten lesen', 'gruen'], ['Dateien lesen', 'gruen'], ['Rechner', 'gruen'],
+  ['Dateien schreiben', 'gelb'], ['Code ausführen', 'gelb'], ['Terminal', 'gelb']
+]
 
 export function Sidebar(p: Props) {
   const [adding, setAdding] = useState(false)
@@ -82,8 +86,12 @@ export function Sidebar(p: Props) {
       </section>
 
       <section className="side-sec">
-        <div className="sec-head"><span>Werkzeuge</span><span className="badge">ab Stufe 2</span></div>
-        <div className="tools-later">{LATER_TOOLS.join(' · ')}</div>
+        <div className="sec-head"><span>Werkzeuge</span><span className="badge">{TOOLS.length} aktiv</span></div>
+        <div className="tools-list">
+          {TOOLS.map(([name, level]) => (
+            <span key={name} className={`tool-chip ${level}`} title={level === 'gelb' ? 'fragt vorher mit [j]/[n]' : 'ohne Nachfrage'}>{name}</span>
+          ))}
+        </div>
       </section>
 
       <div className="side-foot">

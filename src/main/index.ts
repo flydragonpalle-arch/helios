@@ -12,6 +12,7 @@ import { GeminiProvider, listGeminiModels } from './gehirn/gemini'
 import { SecretStore } from './speicher/secrets'
 import { ChatStore, SettingsStore } from './speicher/store'
 import { detectVaults, VaultService } from './obsidian/vault'
+import { HeliosMcpServer } from './werkzeuge/mcpServer'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 let win: BrowserWindow | null = null
@@ -32,7 +33,15 @@ async function boot(): Promise<void> {
     'claude-code': new ClaudeCodeProvider(() => settings.get().claudeCode, path.join(data, 'claude-arbeitsordner')),
     gemini: new GeminiProvider(() => secrets.get('geminiKey'), () => settings.get().gemini.model)
   }
-  const core = new HeliosCore(settings, chats, vault, providers, emit)
+  const mcp = new HeliosMcpServer()
+  app.on('will-quit', () => mcp.stop())
+  const core = new HeliosCore(settings, chats, vault, providers, emit, undefined, {
+    home: os.homedir(),
+    workDir: path.join(data, 'arbeitsordner'),
+    // Der App-Ordner enthält die verschlüsselten Schlüssel und die Chats: für Werkzeuge gesperrt.
+    blockedDirs: [data],
+    mcp
+  })
 
   const handle = <A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R> | R) => {
     ipcMain.handle(`helios:${name}`, async (_e, ...args) => fn(...(args as A)))
@@ -54,6 +63,8 @@ async function boot(): Promise<void> {
   handle('chat:get', (id: string) => core.getChat(String(id)))
   handle('chat:send', (id: string, text: string, depth: AnswerDepth) => core.send(String(id), String(text ?? ''), depthOf(depth)))
   handle('chat:cancel', () => core.cancel())
+  handle('chat:confirmTool', (id: string, accept: boolean) => core.answerConfirm(String(id), accept === true))
+  handle('chat:pendingConfirm', () => core.pendingConfirm())
   handle('chat:consentGemini', (id: string) => core.consentGemini(String(id)))
   handle('chat:respondProposal', (chatId: string, messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) =>
     core.respondProposal(String(chatId), String(messageId), String(proposalId), Boolean(accept), kind === 'fakten' ? 'fakten' : 'vorlieben'))

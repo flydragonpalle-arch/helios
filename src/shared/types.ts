@@ -45,6 +45,29 @@ export interface MemoryProposal {
   status: 'pending' | 'saved' | 'rejected'
 }
 
+/** Ein Werkzeug-Schritt, z. B. [websuche] Wetter Berlin. */
+export interface ToolStep {
+  id: string
+  /** Kurzname für die Anzeige, z. B. websuche, datei, code, terminal. */
+  tool: string
+  label: string
+  status: 'running' | 'ok' | 'error' | 'denied'
+  /** Kurze Zusammenfassung des Ergebnisses. */
+  summary?: string
+}
+
+/** Eine Aktion, die auf dein [j] oder [n] wartet (Stufe Gelb). */
+export interface ToolConfirm {
+  id: string
+  chatId: string
+  tool: string
+  title: string
+  /** Was genau passiert: Code, Befehl, Pfad oder Dateiinhalt. */
+  detail: string
+  /** Zusatzinfo, z. B. Arbeitsordner oder "überschreibt bestehende Datei". */
+  note?: string
+}
+
 export interface ChatMessage {
   id: string
   role: Role
@@ -54,6 +77,7 @@ export interface ChatMessage {
   depth?: AnswerDepth
   error?: string
   proposals?: MemoryProposal[]
+  steps?: ToolStep[]
 }
 
 export interface Chat {
@@ -126,6 +150,8 @@ export type SendResult =
 export interface HeliosEvents {
   'agent:state': { chatId: string | null; state: AgentState; detail?: string }
   'agent:delta': { chatId: string; messageId: string; text: string }
+  'agent:step': { chatId: string; messageId: string; step: ToolStep }
+  'agent:confirm': { chatId: string; confirm: ToolConfirm | null }
   'agent:done': { chatId: string; chat: Chat }
   'log:entry': LogEntry
   'memory:changed': MemoryEntry[]

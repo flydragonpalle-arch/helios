@@ -1,7 +1,7 @@
 // Baut den System-Prompt und den Gesprächsverlauf für die Anbieter.
 
 import type { AnswerDepth, ChatMessage, MemoryEntry } from '../../shared/types'
-import { SYSTEM_RULES } from './personality'
+import { NO_TOOL_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
 
 export interface PromptContext {
   rules: string
@@ -10,6 +10,8 @@ export interface PromptContext {
   projectName: string
   now: Date
   depth: AnswerDepth
+  /** Ob Werkzeuge verfügbar sind (Stufe 2). */
+  tools?: boolean
 }
 
 const DEPTH_TEXT: Record<AnswerDepth, string> = {
@@ -29,7 +31,7 @@ export function formatDate(d: Date): string {
 }
 
 export function buildSystemPrompt(ctx: PromptContext): string {
-  const parts = [ctx.rules.trim(), SYSTEM_RULES.trim()]
+  const parts = [ctx.rules.trim(), SYSTEM_RULES.trim(), (ctx.tools ? TOOL_RULES : NO_TOOL_RULES).trim()]
   const lines = [`Heute ist ${formatDate(ctx.now)}.`, `Aktuelles Projekt: ${ctx.projectName}.`, DEPTH_TEXT[ctx.depth]]
   parts.push(`## Lage\n${lines.join('\n')}`)
   if (ctx.includeMemory && ctx.memory.length > 0) {

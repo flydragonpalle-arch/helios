@@ -17,6 +17,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Linke Leiste (Projekte, Verlauf, Werkzeuge) | `leisten/Sidebar.tsx`, `leisten/leisten.css` |
 | Rechte Leiste (Protokoll, Gedächtnis) | `leisten/RightPanel.tsx`, `leisten/leisten.css` |
 | Chat-Darstellung, [+]/[++], Eingabezeile | `chat/ChatView.tsx`, `chat/chat.css` |
+| Werkzeugzeilen und rote Bestätigungsbox | `chat/ChatView.tsx` (Steps, ToolConfirmBox), `chat/chat.css` |
 | Wie Antworten formatiert werden (fett, Listen, [sicher]) | `chat/richText.tsx` |
 | Einstellungen-Fenster | `einstellungen/SettingsView.tsx`, `einstellungen/SettingsParts.tsx` |
 | Einrichtungsassistent beim ersten Start | `einstellungen/SetupView.tsx` |
@@ -41,6 +42,11 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Standard-Einstellungen, Speicherort der Chats | `speicher/store.ts` |
 | Gespeicherte Schlüssel (Gemini-API-Schlüssel) | `speicher/secrets.ts` |
 | Fenstergröße, Verbindung Oberfläche ↔ Hauptprozess | `index.ts` |
+| Werkzeuge: welche es gibt, neues hinzufügen | `werkzeuge/index.ts` |
+| Was gesperrt ist, wann Helios nachfragt (Dateien) | `werkzeuge/dateien.ts` |
+| Code und Terminal: Zeitlimits, Arbeitsordner | `werkzeuge/ausfuehren.ts` |
+| Schrittgrenze (15), Anzeige der Schritte | `werkzeuge/runner.ts` |
+| Regeln für Werkzeuge im Prompt | `persoenlichkeit/personality.ts` (TOOL_RULES) |
 
 ## Gemeinsam und Tests
 
@@ -48,7 +54,8 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 |---|---|
 | Datentypen (Einstellungen, Chat, Nachricht) | `src/shared/types.ts` |
 | Neue Funktion für die Oberfläche freigeben | `src/preload/index.ts` und `src/main/index.ts` |
-| Tests | `tests/core.test.ts` |
+| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts` |
+| Live-Test mit echtem Claude Code (kostet etwas Abo) | `HELIOS_LIVE=1 npx vitest run tests/live.test.ts` |
 
 ## Stufen
 

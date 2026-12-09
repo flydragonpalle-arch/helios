@@ -9,14 +9,13 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Stufen: [docs/stufen/](docs/stufen/)
 - Vorschau: [docs/vorschau/](docs/vorschau/)
 
-## Stand: Stufe 1 (Fundament)
+## Stand: Stufe 2 (Werkzeuge)
 
 - Kommandozentrale mit Avatar, Projekten, Verlauf, Aktivitätsprotokoll und Gedächtnis
 - Chat im Terminal-Stil mit [+] mehr Details und [++] vollständige Analyse
 - Gehirn umschaltbar: Claude Code (dein Abo) oder Gemini (kostenlos, mit Freigabe pro Chat)
 - Obsidian: Chats, Gedächtnis, Projekte und Protokoll unter `Agent/`, nichts außerhalb davon
-- Gedächtnis-Vorschläge werden erst nach deinem [j] gespeichert
-- Werkzeuge (Websuche, Dateien, Code) folgen ab Stufe 2
+- Werkzeuge: Websuche, Webseiten, Dateien, Rechner, Python/JavaScript, Terminal. Gelbes nur nach [j], höchstens 15 Schritte
 
 ## Starten (Mac)
 

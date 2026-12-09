@@ -192,6 +192,10 @@ export function renderChatNote(chat: Chat, projectName: string): string {
     const t = localStamp(m.createdAt).time
     if (m.role === 'user') body.push(`### Du · ${t}`)
     else body.push(`### Helios · ${t}${m.provider ? ` · ${PROVIDER_LABEL[m.provider]}` : ''}`)
+    if (m.steps?.length) {
+      const mark: Record<string, string> = { ok: '', running: '', error: ' (Fehler)', denied: ' (abgelehnt)' }
+      body.push('', ...m.steps.map((s) => `> \`[${s.tool}]\` ${s.label.replace(/`/g, "'")}${mark[s.status] ?? ''}`))
+    }
     body.push('', m.error ? `> Fehler: ${m.error}` : m.text, '')
     for (const p of m.proposals ?? []) {
       if (p.status === 'saved') body.push(`> Gemerkt: ${p.text}`, '')

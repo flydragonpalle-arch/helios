@@ -4,7 +4,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AnswerDepth, Chat, ChatSummary, DetectedVault, HeliosEvents, LogEntry, MemoryEntry, MemoryKind,
-  ProviderCheck, ProviderId, SendResult, Settings, VaultStatus
+  ProviderCheck, ProviderId, SendResult, Settings, ToolConfirm, VaultStatus
 } from '../shared/types'
 
 const call = <R>(name: string, ...args: unknown[]): Promise<R> => ipcRenderer.invoke(`helios:${name}`, ...args)
@@ -23,6 +23,8 @@ const api = {
     get: (id: string) => call<Chat | null>('chat:get', id),
     send: (id: string, text: string, depth: AnswerDepth = 'normal') => call<SendResult>('chat:send', id, text, depth),
     cancel: () => call<void>('chat:cancel'),
+    confirmTool: (id: string, accept: boolean) => call<void>('chat:confirmTool', id, accept),
+    pendingConfirm: () => call<ToolConfirm | null>('chat:pendingConfirm'),
     consentGemini: (id: string) => call<void>('chat:consentGemini', id),
     respondProposal: (chatId: string, messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) =>
       call<Chat>('chat:respondProposal', chatId, messageId, proposalId, accept, kind)

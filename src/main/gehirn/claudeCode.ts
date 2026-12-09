@@ -1,6 +1,7 @@
 // Gehirn "Claude Code": nutzt das auf dem Mac installierte Claude Code mit
-// deinem Claude-Abo. Helios ruft es im Print-Modus ohne Werkzeuge auf; die
-// Werkzeuge und Berechtigungen bleiben bei Helios selbst.
+// deinem Claude-Abo. Claude Code bekommt nur seine Websuche (WebSearch, WebFetch)
+// und die Helios-Werkzeuge über die lokale Schnittstelle (MCP). Alle anderen
+// eingebauten Werkzeuge sind aus; Regeln und Bestätigungen bleiben bei Helios.
 
 import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
@@ -10,30 +11,52 @@ import type { UsageInfo } from '../../shared/types'
 import { transcriptText } from '../persoenlichkeit/prompt'
 import { ProviderError, type Provider, type ProviderRequest } from './types'
 
-export function claudeArgs(system: string, model: string): string[] {
+/** Eingebaute Werkzeuge von Claude Code, die Helios erlaubt (nur lesend im Internet). */
+export const CLAUDE_WEB_TOOLS = ['WebSearch', 'WebFetch']
+
+export function claudeArgs(system: string, model: string, mcpUrl?: string): string[] {
   const args = [
     '-p',
     '--output-format', 'stream-json',
     '--verbose',
     '--include-partial-messages',
-    '--tools', '',
     '--strict-mcp-config',
     '--setting-sources', '',
     '--no-session-persistence',
     '--system-prompt', system
   ]
+  if (mcpUrl) {
+    const config = { mcpServers: { helios: { type: 'http', url: mcpUrl } } }
+    args.push(
+      '--tools', CLAUDE_WEB_TOOLS.join(','),
+      '--mcp-config', JSON.stringify(config),
+      '--allowedTools', ['mcp__helios', ...CLAUDE_WEB_TOOLS].join(',')
+    )
+  } else {
+    args.push('--tools', '')
+  }
   if (model.trim()) args.push('--model', model.trim())
   return args
+}
+
+export interface StreamHooks {
+  onDelta: (t: string) => void
+  onUsage?: (u: UsageInfo) => void
+  /** Neuer Antwortabschnitt (nach einem Werkzeug). */
+  onTurn?: () => void
+  /** Eingebautes Werkzeug von Claude Code wird benutzt. false = Schrittgrenze erreicht. */
+  onBuiltinTool?: (name: string, input: Record<string, unknown>) => boolean
 }
 
 export interface StreamState {
   text: string
   result: string | null
   error: string | null
+  limitReached?: boolean
 }
 
 /** Verarbeitet eine Zeile der stream-json-Ausgabe. */
-export function handleStreamLine(line: string, st: StreamState, onDelta: (t: string) => void, onUsage?: (u: UsageInfo) => void): void {
+export function handleStreamLine(line: string, st: StreamState, hooks: StreamHooks): void {
   if (!line.trim()) return
   let ev: any
   try {
@@ -41,21 +64,35 @@ export function handleStreamLine(line: string, st: StreamState, onDelta: (t: str
   } catch {
     return
   }
-  if (ev.type === 'stream_event' && ev.event?.type === 'content_block_delta' && ev.event.delta?.type === 'text_delta') {
-    const t = String(ev.event.delta.text ?? '')
-    st.text += t
-    onDelta(t)
+  if (ev.type === 'stream_event') {
+    const e = ev.event
+    if (e?.type === 'message_start' && !ev.parent_tool_use_id) {
+      if (st.text) {
+        st.text = ''
+        hooks.onTurn?.()
+      }
+    } else if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta' && !ev.parent_tool_use_id) {
+      const t = String(e.delta.text ?? '')
+      st.text += t
+      hooks.onDelta(t)
+    }
+  } else if (ev.type === 'assistant' && Array.isArray(ev.message?.content)) {
+    for (const block of ev.message.content) {
+      if (block?.type === 'tool_use' && CLAUDE_WEB_TOOLS.includes(block.name) && hooks.onBuiltinTool) {
+        if (!hooks.onBuiltinTool(block.name, block.input ?? {})) st.limitReached = true
+      }
+    }
   } else if (ev.type === 'result') {
     if (ev.is_error || (ev.subtype && ev.subtype !== 'success')) {
       st.error = String(ev.result ?? ev.error ?? ev.subtype ?? 'Unbekannter Fehler')
     } else {
       st.result = typeof ev.result === 'string' ? ev.result : st.text
     }
-  } else if (ev.type === 'rate_limit_event' && onUsage) {
+  } else if (ev.type === 'rate_limit_event' && hooks.onUsage) {
     const info = ev.rate_limit_info ?? {}
     const win = info.unifiedWindows?.five_hour
     if (win && typeof win.utilization === 'number') {
-      onUsage({ provider: 'claude-code', utilization: win.utilization, window: '5 Std.', resetsAt: win.resetsAt })
+      hooks.onUsage({ provider: 'claude-code', utilization: win.utilization, window: '5 Std.', resetsAt: win.resetsAt })
     }
   }
 }
@@ -116,13 +153,23 @@ export class ClaudeCodeProvider implements Provider {
     const st: StreamState = { text: '', result: null, error: null }
 
     return new Promise<string>((resolve, reject) => {
-      const child = spawn(bin, claudeArgs(req.system, cfg.model), {
+      const child = spawn(bin, claudeArgs(req.system, cfg.model, req.tools ? req.mcpUrl : undefined), {
         cwd: this.workDir,
         env: cleanEnv(bin),
         stdio: ['pipe', 'pipe', 'pipe']
       })
       let buf = ''
       let stderr = ''
+      const hooks: StreamHooks = {
+        onDelta: req.onDelta,
+        onUsage: req.onUsage,
+        onTurn: req.onTurn,
+        onBuiltinTool: (name, input) =>
+          req.tools?.external(
+            name === 'WebSearch' ? 'websuche' : 'webseite',
+            String(name === 'WebSearch' ? (input.query ?? '') : (input.url ?? ''))
+          ) ?? true
+      }
       const onAbort = () => child.kill('SIGTERM')
       req.signal.addEventListener('abort', onAbort, { once: true })
 
@@ -131,16 +178,20 @@ export class ClaudeCodeProvider implements Provider {
         buf += chunk
         let nl: number
         while ((nl = buf.indexOf('\n')) >= 0) {
-          handleStreamLine(buf.slice(0, nl), st, req.onDelta, req.onUsage)
+          handleStreamLine(buf.slice(0, nl), st, hooks)
           buf = buf.slice(nl + 1)
+          if (st.limitReached) child.kill('SIGTERM')
         }
       })
       child.stderr.on('data', (d) => (stderr += String(d)).length > 8000 && (stderr = stderr.slice(-8000)))
       child.on('error', (e) => reject(new ProviderError(`Claude Code konnte nicht gestartet werden: ${e.message}`)))
       child.on('close', (code) => {
         req.signal.removeEventListener('abort', onAbort)
-        if (buf) handleStreamLine(buf, st, req.onDelta, req.onUsage)
+        if (buf) handleStreamLine(buf, st, hooks)
         if (req.signal.aborted) return reject(new ProviderError('Abgebrochen.'))
+        if (st.limitReached) {
+          return reject(new ProviderError('Schrittgrenze von 15 Werkzeug-Schritten erreicht.', 'Stell die Frage enger oder teile sie in mehrere Schritte auf.'))
+        }
         if (st.error) return reject(explain(st.error))
         if (code !== 0 && !st.result) return reject(explain(stderr.trim() || `Claude Code wurde mit Code ${code} beendet.`))
         resolve(st.result ?? st.text)
