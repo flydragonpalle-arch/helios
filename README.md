@@ -5,5 +5,46 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 *Omnia videt, nihil celat.* Er sieht alles und verbirgt nichts.
 
 - Anforderungsprofil: [docs/ANFORDERUNGSPROFIL.md](docs/ANFORDERUNGSPROFIL.md)
+- Vorschau: [docs/vorschau/](docs/vorschau/)
 
-Status: Konzeptphase abgeschlossen, Profil zur Freigabe. Die Umsetzung beginnt mit Stufe 1 (Fundament).
+## Stand: Stufe 1 (Fundament)
+
+- Kommandozentrale mit Avatar, Projekten, Verlauf, Aktivitätsprotokoll und Gedächtnis
+- Chat im Terminal-Stil mit [+] mehr Details und [++] vollständige Analyse
+- Gehirn umschaltbar: Claude Code (dein Abo) oder Gemini (kostenlos, mit Freigabe pro Chat)
+- Obsidian: Chats, Gedächtnis, Projekte und Protokoll unter `Agent/`, nichts außerhalb davon
+- Gedächtnis-Vorschläge werden erst nach deinem [j] gespeichert
+- Werkzeuge (Websuche, Dateien, Code) folgen ab Stufe 2
+
+## Starten (Mac)
+
+Voraussetzungen: Node.js 20 oder neuer. Für Claude Code muss `claude` installiert und angemeldet sein.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Prüfen und bauen:
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run dist:mac
+```
+
+## Aufbau
+
+- `src/main/`: Hauptprozess (Gehirne, Obsidian, Speicher, Sicherheitsregeln)
+- `src/preload/`: sichere Brücke zur Oberfläche
+- `src/renderer/`: Oberfläche (React)
+- `tests/`: automatische Tests

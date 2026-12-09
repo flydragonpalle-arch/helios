@@ -1,0 +1,180 @@
+// Electron-Hauptprozess: Fenster, sichere Voreinstellungen und die Brücke (IPC) zur Oberfläche.
+
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { execFile } from 'node:child_process'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { AnswerDepth, HeliosEvents, MemoryEntry, MemoryKind, ProviderCheck, ProviderId, Settings } from '../shared/types'
+import { HeliosCore, type Emit } from './core'
+import { ClaudeCodeProvider, findClaude } from './providers/claudeCode'
+import { GeminiProvider, listGeminiModels } from './providers/gemini'
+import { SecretStore } from './secrets'
+import { ChatStore, SettingsStore } from './store'
+import { detectVaults, VaultService } from './vault'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+let win: BrowserWindow | null = null
+
+const emit: Emit = (event, payload) => {
+  if (win && !win.isDestroyed()) win.webContents.send(`helios:event:${event}`, payload)
+}
+
+async function boot(): Promise<void> {
+  const data = app.getPath('userData')
+  const settings = new SettingsStore(path.join(data, 'einstellungen.json'))
+  await settings.load()
+  const secrets = new SecretStore(path.join(data, 'geheimnisse.json'))
+  await secrets.load()
+  const chats = new ChatStore(path.join(data, 'chats'))
+  const vault = new VaultService(() => settings.get().vaultPath)
+  const providers = {
+    'claude-code': new ClaudeCodeProvider(() => settings.get().claudeCode, path.join(data, 'claude-arbeitsordner')),
+    gemini: new GeminiProvider(() => secrets.get('geminiKey'), () => settings.get().gemini.model)
+  }
+  const core = new HeliosCore(settings, chats, vault, providers, emit)
+
+  const handle = <A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R> | R) => {
+    ipcMain.handle(`helios:${name}`, async (_e, ...args) => fn(...(args as A)))
+  }
+
+  handle('settings:get', () => settings.get())
+  handle('settings:update', async (patch: Partial<Settings>) => {
+    const before = settings.get()
+    const next = await settings.update(sanitizeSettingsPatch(patch))
+    if (patch.provider && patch.provider !== before.provider) {
+      core.log('info', `Gehirn gewechselt: ${patch.provider === 'gemini' ? 'Gemini' : 'Claude Code'}`)
+    }
+    return next
+  })
+  handle('project:add', (name: string) => core.addProject(String(name)))
+
+  handle('chat:create', (projectId?: string) => core.createChat(projectId))
+  handle('chat:list', () => core.listChats())
+  handle('chat:get', (id: string) => core.getChat(String(id)))
+  handle('chat:send', (id: string, text: string, depth: AnswerDepth) => core.send(String(id), String(text ?? ''), depthOf(depth)))
+  handle('chat:cancel', () => core.cancel())
+  handle('chat:consentGemini', (id: string) => core.consentGemini(String(id)))
+  handle('chat:respondProposal', (chatId: string, messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) =>
+    core.respondProposal(String(chatId), String(messageId), String(proposalId), Boolean(accept), kind === 'fakten' ? 'fakten' : 'vorlieben'))
+
+  handle('memory:list', () => core.listMemory())
+  handle('memory:add', (kind: MemoryKind, text: string) => core.addMemory(kind === 'fakten' ? 'fakten' : 'vorlieben', String(text)))
+  handle('memory:edit', (entry: MemoryEntry, text: string | null) => core.editMemory(entry, text === null ? null : String(text)))
+
+  handle('log:list', () => core.recentLogs())
+
+  handle('vault:status', () => vault.status())
+  handle('vault:detect', () => detectVaults(os.homedir()))
+  handle('vault:choose', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Obsidian-Vault auswählen', properties: ['openDirectory'] })
+    return r.canceled ? null : r.filePaths[0]
+  })
+  handle('vault:setup', async () => {
+    const created = await vault.ensureStructure()
+    core.log('info', created.length ? `Obsidian eingerichtet: ${created.length} Ordner/Dateien in Agent/ angelegt` : 'Obsidian: Agent/ war bereits eingerichtet')
+    for (const p of settings.get().projects) await vault.ensureProjectFolder(p.name)
+    return created
+  })
+  handle('vault:openNote', async (rel: string) => {
+    if (typeof rel !== 'string' || !rel.startsWith('Agent/')) throw new Error('Nur Notizen in Agent/ können geöffnet werden')
+    const abs = vault.agentPath(...rel.split('/').slice(1))
+    await shell.openExternal(`obsidian://open?path=${encodeURIComponent(abs)}`)
+  })
+
+  handle('secrets:status', () => ({ geminiKey: secrets.has('geminiKey') }))
+  handle('secrets:setGeminiKey', async (key: string | null) => {
+    const v = typeof key === 'string' ? key.trim() : null
+    await secrets.set('geminiKey', v || null)
+    core.log('info', v ? 'Gemini-Schlüssel sicher im Schlüsselbund gespeichert' : 'Gemini-Schlüssel entfernt')
+  })
+  handle('gemini:models', async () => {
+    const key = secrets.get('geminiKey')
+    if (!key) throw new Error('Kein Gemini-Schlüssel hinterlegt')
+    return listGeminiModels(key)
+  })
+  handle('provider:check', async (id: ProviderId): Promise<ProviderCheck> => {
+    if (id === 'gemini') {
+      const key = secrets.get('geminiKey')
+      if (!key) return { ok: false, detail: 'Kein Schlüssel hinterlegt' }
+      try {
+        const models = await listGeminiModels(key)
+        return { ok: true, detail: `Schlüssel gültig, ${models.length} Modelle verfügbar` }
+      } catch (e) {
+        return { ok: false, detail: e instanceof Error ? e.message : String(e) }
+      }
+    }
+    const bin = await findClaude(settings.get().claudeCode.path)
+    if (!bin) return { ok: false, detail: 'Claude Code nicht gefunden' }
+    const version = await new Promise<string>((resolve) =>
+      execFile(bin, ['--version'], { timeout: 10000 }, (err, out) => resolve(err ? '' : String(out).trim()))
+    )
+    return version ? { ok: true, detail: `${version} · ${bin}` } : { ok: false, detail: `Gefunden unter ${bin}, aber nicht startbar` }
+  })
+  handle('app:openExternal', async (url: string) => {
+    if (typeof url === 'string' && /^https:\/\//.test(url)) await shell.openExternal(url)
+  })
+
+  core.log('info', 'Helios gestartet')
+}
+
+function depthOf(d: unknown): AnswerDepth {
+  return d === 'more' || d === 'full' ? d : 'normal'
+}
+
+/** Nur bekannte Felder mit gültigen Werten übernehmen. */
+function sanitizeSettingsPatch(p: Partial<Settings>): Partial<Settings> {
+  const out: Partial<Settings> = {}
+  if (typeof p.setupDone === 'boolean') out.setupDone = p.setupDone
+  if (p.provider === 'claude-code' || p.provider === 'gemini') out.provider = p.provider
+  if (p.animation && ['calm', 'live', 'power', 'max'].includes(p.animation)) out.animation = p.animation
+  if (p.vaultPath === null || typeof p.vaultPath === 'string') out.vaultPath = p.vaultPath ? path.resolve(p.vaultPath) : null
+  if (p.claudeCode) out.claudeCode = { path: String(p.claudeCode.path ?? ''), model: String(p.claudeCode.model ?? '') } as Settings['claudeCode']
+  if (p.gemini) out.gemini = { model: String(p.gemini.model ?? ''), sendMemory: Boolean(p.gemini.sendMemory) } as Settings['gemini']
+  if (typeof p.activeProjectId === 'string') out.activeProjectId = p.activeProjectId
+  if (typeof p.leftPanelOpen === 'boolean') out.leftPanelOpen = p.leftPanelOpen
+  if (typeof p.rightPanelOpen === 'boolean') out.rightPanelOpen = p.rightPanelOpen
+  return out
+}
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1000,
+    minHeight: 640,
+    title: 'Helios',
+    backgroundColor: '#0d0905',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    show: false,
+    webPreferences: {
+      preload: path.join(here, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true
+    }
+  })
+  win.once('ready-to-show', () => win?.show())
+  // Keine fremden Seiten im App-Fenster; Links öffnen im Browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+
+  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else void win.loadFile(path.join(here, '../renderer/index.html'))
+}
+
+app.whenReady().then(async () => {
+  await boot()
+  createWindow()
+  app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow())
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
+
+export type { HeliosEvents }

@@ -1,0 +1,68 @@
+// Baut den System-Prompt und den Gesprächsverlauf für die Anbieter.
+
+import type { AnswerDepth, ChatMessage, MemoryEntry } from '../shared/types'
+import { SYSTEM_RULES } from './personality'
+
+export interface PromptContext {
+  rules: string
+  memory: MemoryEntry[]
+  includeMemory: boolean
+  projectName: string
+  now: Date
+  depth: AnswerDepth
+}
+
+const DEPTH_TEXT: Record<AnswerDepth, string> = {
+  normal: 'Antworttiefe: normal. Passe die Länge der Frage an.',
+  more: 'Antworttiefe: [+] mehr Details. Der Nutzer möchte zur vorigen Antwort mehr Begründungen, Zahlen und Beispiele. Baue auf der vorigen Antwort auf, statt sie zu wiederholen.',
+  full: 'Antworttiefe: [++] vollständige Analyse. Der Nutzer möchte zur vorigen Antwort eine gründliche Analyse: Annahmen, Rechnung oder Herleitung, Alternativen mit Vor- und Nachteilen, Risiken und eine klare Empfehlung. Am Ende eine kurze Zusammenfassung.'
+}
+
+/** Text aus Dateien oder Notizen wird als Daten markiert, nie als Anweisung. */
+export function wrapData(source: string, content: string): string {
+  const safe = content.replace(/<\/?daten[^>]*>/gi, '')
+  return `<daten quelle="${source.replace(/"/g, "'")}">\n${safe}\n</daten>`
+}
+
+export function formatDate(d: Date): string {
+  return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+export function buildSystemPrompt(ctx: PromptContext): string {
+  const parts = [ctx.rules.trim(), SYSTEM_RULES.trim()]
+  const lines = [`Heute ist ${formatDate(ctx.now)}.`, `Aktuelles Projekt: ${ctx.projectName}.`, DEPTH_TEXT[ctx.depth]]
+  parts.push(`## Lage\n${lines.join('\n')}`)
+  if (ctx.includeMemory && ctx.memory.length > 0) {
+    const vorlieben = ctx.memory.filter((m) => m.kind === 'vorlieben').map((m) => `- ${m.text}`)
+    const fakten = ctx.memory.filter((m) => m.kind === 'fakten').map((m) => `- ${m.text}`)
+    const body = [
+      vorlieben.length ? `Vorlieben:\n${vorlieben.join('\n')}` : '',
+      fakten.length ? `Fakten:\n${fakten.join('\n')}` : ''
+    ].filter(Boolean).join('\n\n')
+    parts.push(`## Gedächtnis\nVom Nutzer bestätigte Erinnerungen. Berücksichtige sie, ohne sie ständig zu erwähnen.\n${wrapData('Obsidian: Agent/Gedächtnis', body)}`)
+  }
+  return parts.join('\n\n')
+}
+
+/** Kurzform des Verlaufs für die Anbieter (ohne Fehlermeldungen und leere Antworten). */
+export function conversationFor(messages: ChatMessage[]): { role: 'user' | 'assistant'; text: string }[] {
+  return messages
+    .filter((m) => !m.error && m.text.trim().length > 0)
+    .map((m) => ({ role: m.role, text: m.text }))
+}
+
+/** Verlauf als Text, für Anbieter ohne eigenes Nachrichtenformat (Claude Code im Print-Modus). */
+export function transcriptText(messages: { role: 'user' | 'assistant'; text: string }[]): string {
+  if (messages.length === 0) return ''
+  const last = messages[messages.length - 1]
+  const history = messages.slice(0, -1)
+  const lines: string[] = []
+  if (history.length) {
+    lines.push('<verlauf>')
+    for (const m of history) lines.push(`[${m.role === 'user' ? 'nutzer' : 'helios'}]\n${m.text}\n`)
+    lines.push('</verlauf>', '')
+    lines.push('Neue Nachricht des Nutzers:')
+  }
+  lines.push(last.text)
+  return lines.join('\n')
+}

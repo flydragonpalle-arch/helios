@@ -1,0 +1,95 @@
+import { useState } from 'react'
+import type { AgentState, ChatSummary, Settings } from '../../../shared/types'
+import { cleanError } from '../lib/errors'
+import { Avatar, STATE_LABEL } from './Avatar'
+
+interface Props {
+  settings: Settings
+  state: AgentState
+  stateDetail?: string
+  chats: ChatSummary[]
+  activeChatId: string | null
+  onNewChat: () => void
+  onOpenChat: (id: string) => void
+  onSelectProject: (id: string) => void
+  onAddProject: (name: string) => Promise<void>
+  onOpenSettings: () => void
+  onOpenAbout: () => void
+}
+
+const LATER_TOOLS = ['Websuche', 'Dateien', 'Rechner', 'Code ausführen', 'Datenanalyse']
+
+export function Sidebar(p: Props) {
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const [err, setErr] = useState('')
+  const projectChats = p.chats.filter((c) => c.projectId === p.settings.activeProjectId).slice(0, 30)
+
+  const submit = async () => {
+    try {
+      await p.onAddProject(name)
+      setName('')
+      setAdding(false)
+      setErr('')
+    } catch (e) {
+      setErr(cleanError(e))
+    }
+  }
+
+  return (
+    <aside className="side side-left">
+      <button className="avatar-block" onClick={p.onOpenAbout} title="Über Helios">
+        <Avatar state={p.state} />
+        <span className="avatar-name">Helios</span>
+        <span className={`avatar-state st-text-${p.state}`}>● {STATE_LABEL[p.state]}{p.stateDetail ? ` · ${p.stateDetail}` : ''}</span>
+      </button>
+
+      <button className="btn-primary" onClick={p.onNewChat}>+ Neuer Chat</button>
+
+      <section className="side-sec">
+        <div className="sec-head">
+          <span>Projekte</span>
+          <button className="mini" onClick={() => setAdding((v) => !v)} aria-label="Projekt hinzufügen">+</button>
+        </div>
+        {adding && (
+          <form className="add-row" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Projektname" aria-label="Projektname" />
+            <button type="submit" className="mini">ok</button>
+          </form>
+        )}
+        {err && <div className="err-line">{err}</div>}
+        {p.settings.projects.map((pr) => (
+          <button
+            key={pr.id}
+            className={`list-item${pr.id === p.settings.activeProjectId ? ' active' : ''}`}
+            onClick={() => p.onSelectProject(pr.id)}
+          >
+            {pr.name}
+          </button>
+        ))}
+      </section>
+
+      <section className="side-sec grow">
+        <div className="sec-head"><span>Verlauf</span></div>
+        <div className="scroll-list">
+          {projectChats.length === 0 && <div className="muted small">Noch keine Chats in diesem Projekt.</div>}
+          {projectChats.map((c) => (
+            <button key={c.id} className={`list-item chat-item${c.id === p.activeChatId ? ' active' : ''}`} onClick={() => p.onOpenChat(c.id)} title={c.title}>
+              {c.title}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="side-sec">
+        <div className="sec-head"><span>Werkzeuge</span><span className="badge">ab Stufe 2</span></div>
+        <div className="tools-later">{LATER_TOOLS.join(' · ')}</div>
+      </section>
+
+      <div className="side-foot">
+        <button className="list-item" onClick={p.onOpenSettings}>Einstellungen</button>
+        <button className="list-item" onClick={p.onOpenAbout}>Über Helios</button>
+      </div>
+    </aside>
+  )
+}
