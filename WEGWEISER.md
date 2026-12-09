@@ -52,5 +52,5 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 
 ## Stufen
 
-Jede fertige Stufe ist beschrieben in `docs/stufen/` und in Git als Markierung gespeichert (`stufe-1`, `stufe-2` …).
+Jede fertige Stufe ist beschrieben in `docs/stufen/` und auf GitHub als eigener Zweig gespeichert (`stufe-1`, `stufe-2` …). Diese Zweige werden nach Abschluss nicht mehr verändert.
 Zu einer Stufe zurückspringen, um sie anzusehen: `git checkout stufe-1` (zurück zum aktuellen Stand: `git checkout main`).

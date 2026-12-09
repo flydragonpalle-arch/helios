@@ -1,6 +1,6 @@
 # Stufe 1: Fundament
 
-Git-Markierung: `stufe-1` · Vorschau: `docs/vorschau/`
+Git-Zweig: `stufe-1` · Vorschau: `docs/vorschau/`
 
 ## Ziel
 
