@@ -4,7 +4,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AnswerDepth, Chat, ChatSummary, DetectedVault, HeliosEvents, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind,
-  GoogleStatus, ProjectInfo, ProviderCheck, ProviderId, SendResult, Settings, VaultStatus
+  GoogleStatus, ProjectInfo, ProviderCheck, ProviderId, SendResult, Settings, VaultStatus,
+  BoerseData, Quote, RotStatus, RoutineInfo, TresorEntry, TresorField, TresorIndexEntry
 } from '../shared/types'
 
 const call = <R>(name: string, ...args: unknown[]): Promise<R> => ipcRenderer.invoke(`helios:${name}`, ...args)
@@ -27,6 +28,34 @@ const api = {
     connect: () => call<GoogleStatus>('google:connect'),
     cancel: () => call<void>('google:cancel'),
     disconnect: () => call<GoogleStatus>('google:disconnect')
+  },
+  rot: {
+    status: () => call<RotStatus>('rot:status'),
+    setup: (pw: string) => call<{ recoveryKey: string; status: RotStatus }>('rot:setup', pw),
+    change: (oldPw: string, newPw: string) => call<RotStatus>('rot:change', oldPw, newPw),
+    resetRecovery: (key: string, newPw: string) => call<RotStatus>('rot:resetRecovery', key, newPw),
+    resetEmailStart: () => call<string>('rot:resetEmailStart'),
+    resetEmail: (code: string, newPw: string) => call<RotStatus>('rot:resetEmail', code, newPw),
+    lock: () => call<RotStatus>('rot:lock')
+  },
+  tresor: {
+    get: (id: string, pw: string) => call<TresorEntry>('tresor:get', id, pw),
+    save: (entry: { id?: string; name: string; fields: (TresorField & { value: string })[] }, pw: string) => call<TresorIndexEntry>('tresor:save', entry, pw),
+    remove: (id: string, pw: string) => call<RotStatus>('tresor:delete', id, pw),
+    reveal: (token: string) => call<string | null>('tresor:reveal', token),
+    copy: (value: string | null, token?: string) => call<boolean>('tresor:copy', value, token)
+  },
+  boerse: {
+    data: () => call<BoerseData>('boerse:data'),
+    quotes: (symbols?: string[]) => call<Quote[]>('boerse:quotes', symbols),
+    watch: (add: string[], remove: string[]) => call<BoerseData>('boerse:watch', add, remove),
+    resetMuster: () => call<BoerseData>('boerse:resetMuster')
+  },
+  auto: {
+    list: () => call<RoutineInfo[]>('auto:list'),
+    setActive: (id: string, on: boolean) => call<RoutineInfo[]>('auto:setActive', id, on),
+    remove: (id: string) => call<RoutineInfo[]>('auto:remove', id),
+    runNow: (id: string) => call<RoutineInfo[]>('auto:runNow', id)
   },
   learn: {
     due: () => call<number>('learn:due')

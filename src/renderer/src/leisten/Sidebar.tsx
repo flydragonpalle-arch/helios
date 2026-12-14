@@ -15,25 +15,37 @@ interface Props {
   onAddProject: (name: string) => Promise<void>
   onOpenSettings: () => void
   onOpenAbout: () => void
-  center: 'chat' | 'projekt'
+  center: Center
   onShowProject: () => void
   /** Heute fällige Karteikarten */
   dueCards: number
   onReviewCards: () => void
   /** Google verbunden (Stufe 4a) */
   googleConnected: boolean
+  /** Zentrale (Stufe 4b): Seiten und Zahlen für die Anzeige */
+  zentrale: { boerse: number; auto: number; tresor: number | null }
+  onShowZentrale: (c: 'boerse' | 'auto' | 'tresor') => void
 }
 
+export type Center = 'chat' | 'projekt' | 'boerse' | 'auto' | 'tresor'
+
 /** Werkzeuge ab Stufe 2 und 3. Grün = ohne Nachfrage, Gelb = mit [j]. */
-const TOOLS: [string, 'gruen' | 'gelb', string?][] = [
+const TOOLS: [string, 'gruen' | 'gelb' | 'rot', string?][] = [
   ['Websuche', 'gruen'], ['Webseiten lesen', 'gruen'], ['Dateien lesen', 'gruen'], ['Rechner', 'gruen'],
   ['Planung', 'gruen', 'große Pläne gibst du vorher mit [j] frei'], ['Projekte', 'gruen', 'schreibt nur in Agent/Projekte/'],
   ['Quiz & Karteikarten', 'gruen', 'schreibt nur in Agent/Lernen/'],
   ['Dateien schreiben', 'gelb'], ['Code ausführen', 'gelb'], ['Terminal', 'gelb']
 ]
 
+/** Ab Stufe 4b. Rot = Masterpasswort. */
+const ZENTRALE_TOOLS: [string, 'gruen' | 'gelb' | 'rot', string][] = [
+  ['Kurse & Watchlist', 'gruen', 'verzögerte Kurse, keine Anlageberatung'], ['Musterdepot', 'gelb', 'Spielgeld, kaufen/verkaufen mit [j]'],
+  ['Automatisierung', 'gelb', 'anlegen, ändern, löschen mit [j]; läuft nur, wenn Helios offen ist'],
+  ['Tresor', 'rot', 'Masterpasswort; die KI sieht nur Namen'], ['Echte Order', 'rot', 'Masterpasswort (5 Min.), ab 500 € plus E-Mail-Code']
+]
+
 /** Ab Stufe 4a, nur wenn Google verbunden ist. */
-const GOOGLE_TOOLS: [string, 'gruen' | 'gelb', string][] = [
+const GOOGLE_TOOLS: [string, 'gruen' | 'gelb' | 'rot', string][] = [
   ['Gmail lesen', 'gruen', 'Mails suchen und lesen'], ['Kalender lesen', 'gruen', 'Termine ansehen'],
   ['Drive lesen', 'gruen', 'Dateien suchen und lesen'], ['YouTube', 'gruen', 'Videos suchen'],
   ['Mail senden', 'gelb', 'zeigt die ganze Mail: [j] senden, [e] Entwurf, [n] nein'], ['Termine ändern', 'gelb', 'anlegen, ändern, löschen mit [j]'],
@@ -44,7 +56,7 @@ export function Sidebar(p: Props) {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
-  const tools = p.googleConnected ? [...TOOLS, ...GOOGLE_TOOLS] : TOOLS
+  const tools = [...TOOLS, ...(p.googleConnected ? GOOGLE_TOOLS : []), ...ZENTRALE_TOOLS]
   const projectChats = p.chats.filter((c) => c.projectId === p.settings.activeProjectId).slice(0, 30)
 
   const submit = async () => {
@@ -97,6 +109,20 @@ export function Sidebar(p: Props) {
         ))}
       </section>
 
+      <section className="side-sec">
+        <div className="sec-head"><span>Zentrale</span></div>
+        {([
+          ['boerse', 'Börse', p.zentrale.boerse ? `${p.zentrale.boerse} ${p.zentrale.boerse === 1 ? 'Wert' : 'Werte'}` : ''],
+          ['auto', 'Automatisierung', p.zentrale.auto ? `${p.zentrale.auto} aktiv` : ''],
+          ['tresor', 'Tresor', p.zentrale.tresor === null ? 'einrichten' : `🔒 ${p.zentrale.tresor}`]
+        ] as const).map(([id, label, badge]) => (
+          <button key={id} className={`list-item zt-item${p.center === id ? ' active' : ''}`} onClick={() => p.onShowZentrale(id)}>
+            <span>{label}</span>
+            {badge && <span className="badge">{badge}</span>}
+          </button>
+        ))}
+      </section>
+
       {p.dueCards > 0 && (
         <section className="side-sec">
           <div className="sec-head"><span>Lernen</span></div>
@@ -123,7 +149,7 @@ export function Sidebar(p: Props) {
         <div className="sec-head"><span>Werkzeuge</span><span className="badge">{tools.length} aktiv</span></div>
         <div className="tools-list">
           {tools.map(([name, level, hint]) => (
-            <span key={name} className={`tool-chip ${level}`} title={hint ?? (level === 'gelb' ? 'fragt vorher mit [j]/[n]' : 'ohne Nachfrage')}>{name}</span>
+            <span key={name} className={`tool-chip ${level}`} title={hint ?? (level === 'gelb' ? 'fragt vorher mit [j]/[n]' : level === 'rot' ? 'Masterpasswort' : 'ohne Nachfrage')}>{name}</span>
           ))}
         </div>
       </section>

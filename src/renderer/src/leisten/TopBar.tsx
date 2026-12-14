@@ -1,4 +1,5 @@
-import type { AnimationLevel, ProviderId, Settings, UsageInfo } from '../../../shared/types'
+import { useEffect, useState } from 'react'
+import type { AnimationLevel, ProviderId, Settings, UsageInfo , RotStatus } from '../../../shared/types'
 
 interface Props {
   settings: Settings
@@ -8,6 +9,9 @@ interface Props {
   onAnimation: (a: AnimationLevel) => void
   onToggleLeft: () => void
   onToggleRight: () => void
+  /** Stufe Rot: Status für die Anzeige oben rechts */
+  rot: RotStatus | null
+  onLockRot: () => void
 }
 
 const ANIM: { id: AnimationLevel; label: string }[] = [
@@ -16,6 +20,26 @@ const ANIM: { id: AnimationLevel; label: string }[] = [
   { id: 'power', label: 'Kraftvoll' },
   { id: 'max', label: 'Maximal' }
 ]
+
+/** 🔒 Rot gesperrt / 🔓 Rot offen 4:12 (Masterpasswort für echtes Geld gilt noch) */
+function RotPill({ rot, onLock }: { rot: RotStatus | null; onLock: () => void }) {
+  const [left, setLeft] = useState(0)
+  useEffect(() => {
+    if (!rot) return
+    const until = Date.now() + rot.windowLeft * 1000
+    const tick = () => setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000)))
+    tick()
+    const t = setInterval(tick, 1000)
+    return () => clearInterval(t)
+  }, [rot])
+  if (!rot?.setUp) return null
+  if (left <= 0) return <span className="rot-pill" title="Stufe Rot: jede Aktion braucht das Masterpasswort">🔒 Rot gesperrt</span>
+  return (
+    <button className="rot-pill open" onClick={onLock} title="Masterpasswort gilt noch für echte Orders. Klick: sofort sperren">
+      🔓 Rot offen {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} · sperren
+    </button>
+  )
+}
 
 export function TopBar(p: Props) {
   return (
@@ -47,6 +71,8 @@ export function TopBar(p: Props) {
       )}
 
       <span className="spacer" />
+
+      <RotPill rot={p.rot} onLock={p.onLockRot} />
 
       <label className="anim-select">
         Animation

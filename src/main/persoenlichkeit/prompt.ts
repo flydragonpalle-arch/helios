@@ -1,7 +1,7 @@
 // Baut den System-Prompt und den Gesprächsverlauf für die Anbieter.
 
 import type { AnswerDepth, ChatMessage, MemoryEntry } from '../../shared/types'
-import { GOOGLE_RULES, LEARN_MODE_RULES, NO_TOOL_RULES, NO_VAULT_PROJECT_RULES, PLAN_RULES, PROJECT_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
+import { AUTO_RUN_RULES, GOOGLE_RULES, LEARN_MODE_RULES, NO_TOOL_RULES, NO_VAULT_PROJECT_RULES, PLAN_RULES, PROJECT_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
 
 export interface PromptContext {
   rules: string
@@ -22,6 +22,10 @@ export interface PromptContext {
   google?: { email: string | null }
   /** Zeitzone des Nutzers */
   timeZone?: string
+  /** Lauf einer Automatisierung (ohne den Nutzer) */
+  auto?: boolean
+  /** Regeln weiterer Bausteine (Tresor, Börse, Automatisierung) */
+  extraRules?: string[]
 }
 
 const DEPTH_TEXT: Record<AnswerDepth, string> = {
@@ -53,6 +57,8 @@ export function buildSystemPrompt(ctx: PromptContext): string {
   const parts = [ctx.rules.trim(), SYSTEM_RULES.trim(), (ctx.tools ? TOOL_RULES : NO_TOOL_RULES).trim()]
   if (ctx.tools) parts.push(PLAN_RULES.trim(), (ctx.vault ? PROJECT_RULES : NO_VAULT_PROJECT_RULES).trim())
   if (ctx.tools && ctx.google) parts.push(GOOGLE_RULES.trim())
+  if (ctx.tools) for (const r of ctx.extraRules ?? []) parts.push(r.trim())
+  if (ctx.auto) parts.push(AUTO_RUN_RULES.trim())
   if (ctx.learnMode) parts.push(LEARN_MODE_RULES.trim())
   const lines = [`Heute ist ${formatDate(ctx.now)} (${isoDate(ctx.now)}), es ist ${clock(ctx.now)} Uhr${ctx.timeZone ? ` (Zeitzone ${ctx.timeZone})` : ''}.`, `Aktuelles Projekt: ${ctx.projectName}.`, DEPTH_TEXT[ctx.depth]]
   if (ctx.google) lines.push(`Google verbunden${ctx.google.email ? ` als ${ctx.google.email}` : ''}: Gmail, Kalender, Drive, YouTube.`)

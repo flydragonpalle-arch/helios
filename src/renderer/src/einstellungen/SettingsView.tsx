@@ -5,6 +5,7 @@ import type { AnimationLevel, Settings } from '../../../shared/types'
 import { helios } from '../api'
 import { BrainSection, VaultSection } from './SettingsParts'
 import { GoogleSection } from './GoogleSection'
+import { RotSection } from './RotSection'
 
 export function SettingsView({ settings, onSettings, onClose }: { settings: Settings; onSettings: (s: Settings) => void; onClose: () => void }) {
   return (
@@ -18,6 +19,7 @@ export function SettingsView({ settings, onSettings, onClose }: { settings: Sett
           <BrainSection settings={settings} onSettings={onSettings} />
           <VaultSection settings={settings} onSettings={onSettings} />
           <GoogleSection onSettings={onSettings} />
+          <RotSection />
           <div className="set-block">
             <h3>Darstellung</h3>
             <label>
@@ -38,7 +40,9 @@ export function SettingsView({ settings, onSettings, onClose }: { settings: Sett
               <li><b>Grün</b> mit Google: Mails, Termine und Drive lesen, YouTube suchen</li>
               <li><b>Gelb</b> (Bestätigung): Dateien schreiben, Code und Terminal-Befehle ausführen, private Obsidian-Notizen und ~/Library lesen, Erinnerungen speichern, Chats an Gemini senden, Mails senden, Termine anlegen/ändern/löschen, Dateien in Drive anlegen, große Pläne</li>
               <li><b>Gesperrt</b>: Schlüssel und Zugangsdaten (.ssh, .env, Schlüsselbund, Browser-Passwörter), sudo, Schreiben außerhalb deines Benutzerordners</li>
-              <li><b>Rot</b> (Masterpasswort): Käufe, Überweisungen, Handel, Passwörter. Kommt in Stufe 4b.</li>
+              <li><b>Gelb</b> ab Stufe 4b: Musterdepot (Spielgeld) kaufen/verkaufen, Automatisierungen anlegen/ändern/löschen</li>
+              <li><b>Rot</b> (Masterpasswort): Tresor ansehen, anlegen, löschen (jedes Mal); echte Orders (Passwort gilt 5 Min., ab 500 € plus Code per E-Mail)</li>
+              <li><b>Automatisierungen</b> dürfen nur Grünes: lesen, recherchieren, in Agent/ schreiben. Nie senden, ändern oder handeln.</li>
             </ul>
             <p className="muted small">Nach 15 Werkzeug-Schritten fragt Helios, ob er weitermachen darf (höchstens 60). Schlüssel liegen verschlüsselt im macOS-Schlüsselbund. Jede Aktion steht im Protokoll.</p>
           </div>

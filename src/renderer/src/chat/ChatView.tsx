@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { RotBox, TresorBox } from '../rot/RotBox'
 import type {
   AgentState, AnswerDepth, Chat, ChatMessage, Interaction, InteractionAnswer, MemoryKind, Plan, ProviderId, QuizItem, ToolConfirm, ToolStep
 } from '../../../shared/types'
@@ -291,6 +292,10 @@ function InteractionBox({ i, quiz, onAnswer }: { i: Interaction; quiz: QuizItem[
     }
     case 'cards':
       return <CardsBox key={i.id} id={i.id} cards={i.cards} onAnswer={onAnswer} />
+    case 'rot':
+      return <RotBox key={i.id} i={i} onAnswer={onAnswer} />
+    case 'tresor':
+      return <TresorBox key={i.id} id={i.id} name={i.name} fields={i.fields} onClose={(id) => onAnswer(id, { kind: 'tresor', ok: true })} />
   }
 }
 

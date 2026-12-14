@@ -159,6 +159,8 @@ export type Interaction =
   | { kind: 'plan'; id: string; chatId: string; plan: Plan; reason: string }
   | { kind: 'quiz'; id: string; chatId: string; item: QuizItem }
   | { kind: 'cards'; id: string; chatId: string; cards: Flashcard[] }
+  | RotInteraction
+  | { kind: 'tresor'; id: string; chatId: string; name: string; fields: TresorShownField[] }
 
 export type InteractionAnswer =
   | { kind: 'confirm'; ok: boolean; choice?: string }
@@ -166,6 +168,9 @@ export type InteractionAnswer =
   /** choice: gewählte Antwort oder null; next: wie es weitergeht */
   | { kind: 'quiz'; choice: number | null; next: 'weiter' | 'erklaeren' | 'stopp' }
   | { kind: 'cards'; ratings: { id: string; rating: CardRating }[] }
+  /** Stufe Rot: Masterpasswort, E-Mail-Code und (beim Anlegen im Tresor) die Werte. Geht nie an die KI. */
+  | { kind: 'rot'; ok: boolean; password?: string; code?: string; values?: Record<string, string> }
+  | { kind: 'tresor'; ok: boolean }
 
 export interface ChatMessage {
   id: string
@@ -263,6 +268,9 @@ export interface HeliosEvents {
   'log:entry': LogEntry
   'memory:changed': MemoryEntry[]
   'usage': UsageInfo
+  'rot:changed': RotStatus
+  'boerse:changed': BoerseData
+  'auto:changed': Routine[]
 }
 
 export interface GoogleStatus {
@@ -273,3 +281,131 @@ export interface GoogleStatus {
   /** Rechte, die bei der Anmeldung nicht erteilt wurden */
   missing: string[]
 }
+
+// ---------- Stufe 4b: Stufe Rot, Tresor, Börse, Automatisierung ----------
+
+/** Rote Box: genaue Vorschau, Masterpasswort und ggf. Code aus der E-Mail. */
+export interface RotInteraction {
+  kind: 'rot'
+  id: string
+  chatId: string
+  tool: string
+  title: string
+  /** Genaue Vorschau (Betrag, Empfänger, Wertpapier …) */
+  detail: string
+  note?: string
+  /** Masterpasswort nötig (sonst gilt noch das 5-Minuten-Fenster) */
+  password: boolean
+  /** Code per E-Mail nötig: an diese (gekürzte) Adresse geschickt */
+  emailTo: string | null
+  /** Eingabefelder, z. B. beim Anlegen im Tresor */
+  fields?: TresorField[]
+  /** Fehler vom letzten Versuch, z. B. „Masterpasswort falsch“ */
+  error?: string
+  /** Beschriftung der Hauptaktion, z. B. „Order senden“ */
+  confirmLabel: string
+}
+
+export interface TresorField {
+  key: string
+  label: string
+  /** Wird verdeckt eingegeben und angezeigt */
+  secret: boolean
+}
+
+/** Feld in der Tresor-Anzeige. Geheime Werte kommen nur über das token (kopieren/zeigen). */
+export interface TresorShownField extends TresorField {
+  value?: string
+  token?: string
+}
+
+export interface TresorIndexEntry {
+  id: string
+  name: string
+  fields: TresorField[]
+  updatedAt: string
+}
+
+export interface TresorEntry {
+  id: string
+  name: string
+  fields: (TresorField & { value: string })[]
+  updatedAt: string
+}
+
+export interface RotStatus {
+  /** Masterpasswort eingerichtet */
+  setUp: boolean
+  /** Restzeit des 5-Minuten-Fensters für echtes Geld in Sekunden (0 = gesperrt) */
+  windowLeft: number
+  /** Nach zu vielen Fehlversuchen gesperrt: Sekunden bis zum nächsten Versuch */
+  lockedFor: number
+  entries: TresorIndexEntry[]
+  /** E-Mail-Code möglich (Google verbunden) */
+  emailReady: boolean
+}
+
+export interface Quote {
+  symbol: string
+  name: string
+  /** Handelswährung, z. B. USD */
+  currency: string
+  price: number
+  /** Kurs in Euro */
+  priceEur: number
+  /** Änderung heute in Prozent */
+  changePct: number
+  /** Änderung über einen Monat in Prozent */
+  monthPct: number
+  /** Schlusskurse der letzten Wochen in Euro, für den Verlauf */
+  spark: number[]
+  /** Zeitpunkt des Kurses (ISO) */
+  time: string
+}
+
+export interface DepotPosition {
+  symbol: string
+  name: string
+  stueck: number
+  /** Durchschnittlicher Einstand pro Stück in Euro */
+  einstand: number
+}
+
+export interface DepotOrder {
+  zeit: string
+  aktion: 'kauf' | 'verkauf'
+  symbol: string
+  name: string
+  stueck: number
+  kurs: number
+}
+
+export interface BoerseData {
+  watchlist: { symbol: string; name: string }[]
+  muster: { start: number; cash: number; positions: DepotPosition[]; orders: DepotOrder[] }
+  marktlage: { zeit: string; punkte: { titel: string; text: string }[]; quellen: string[] } | null
+  /** Name des verbundenen Brokers oder null */
+  broker: string | null
+}
+
+export interface Routine {
+  id: string
+  name: string
+  /** Auftrag an Helios, z. B. „Termine heute, wichtige Mails, Watchlist“ */
+  auftrag: string
+  /** Wochentage 1 = Mo … 7 = So */
+  tage: number[]
+  /** HH:MM, lokale Zeit */
+  uhrzeit: string
+  aktiv: boolean
+  projectId: string
+  createdAt: string
+  lastRun: string | null
+  lastStatus: 'ok' | 'fehler' | null
+  /** Notiz des letzten Laufs (relativ zum Vault) */
+  lastNote: string | null
+  lastChatId: string | null
+}
+
+/** Automatisierung mit nächstem Lauf (für die Anzeige) */
+export type RoutineInfo = Routine & { next: string | null }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
-  AgentState, AnswerDepth, Chat, ChatSummary, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind, Plan, QuizItem, Settings, ToolStep, UsageInfo
+  AgentState, AnswerDepth, Chat, ChatSummary, RotStatus, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind, Plan, QuizItem, Settings, ToolStep, UsageInfo
 } from '../../shared/types'
 import { helios } from './api'
 import { ChatView, type PendingConsent } from './chat/ChatView'
@@ -8,7 +8,10 @@ import { SettingsView } from './einstellungen/SettingsView'
 import { SetupView } from './einstellungen/SetupView'
 import { AboutView } from './ueber-helios/AboutView'
 import { RightPanel } from './leisten/RightPanel'
-import { Sidebar } from './leisten/Sidebar'
+import { Sidebar, type Center } from './leisten/Sidebar'
+import { BoersePage } from './zentrale/BoersePage'
+import { AutoPage } from './zentrale/AutoPage'
+import { TresorPage } from './zentrale/TresorPage'
 import { TopBar } from './leisten/TopBar'
 import { cleanError } from './hilfen/errors'
 import { ProjectView } from './projekte/ProjectView'
@@ -26,7 +29,9 @@ export function App() {
   const [livePlan, setLivePlan] = useState<Plan | null>(null)
   const [liveQuiz, setLiveQuiz] = useState<QuizItem[]>([])
   const [interaction, setInteraction] = useState<Interaction | null>(null)
-  const [center, setCenter] = useState<'chat' | 'projekt'>('chat')
+  const [center, setCenter] = useState<Center>('chat')
+  const [rot, setRot] = useState<RotStatus | null>(null)
+  const [zentrale, setZentrale] = useState<{ boerse: number; auto: number }>({ boerse: 0, auto: 0 })
   const [projectRefresh, setProjectRefresh] = useState(0)
   const [dueCards, setDueCards] = useState(0)
   const [googleConnected, setGoogleConnected] = useState(false)
@@ -57,7 +62,13 @@ export function App() {
     void api.log.list().then(setLogs)
     void refreshChats()
     void refreshVault()
+    void api.rot.status().then(setRot)
+    void api.boerse.data().then((d) => setZentrale((z) => ({ ...z, boerse: d.watchlist.length })))
+    void api.auto.list().then((l) => setZentrale((z) => ({ ...z, auto: l.filter((r) => r.aktiv).length })))
     const off = [
+      api.on('rot:changed', setRot),
+      api.on('boerse:changed', (d) => setZentrale((z) => ({ ...z, boerse: d.watchlist.length }))),
+      api.on('auto:changed', (l) => setZentrale((z) => ({ ...z, auto: l.filter((r) => r.aktiv).length }))),
       api.on('agent:state', (e) => {
         setState(e.state)
         setStateDetail(e.detail)
@@ -141,6 +152,14 @@ export function App() {
     }
   }
 
+  /** Frage aus einer Seite der Zentrale: immer in einem neuen Chat */
+  const askNew = async (text: string) => {
+    if (busy) return
+    setChat(null)
+    chatRef.current = null
+    await send(text)
+  }
+
   const answerConsent = async (yes: boolean) => {
     const pending = consent
     setConsent(null)
@@ -209,6 +228,8 @@ export function App() {
         onAnimation={(a) => void update({ animation: a })}
         onToggleLeft={() => void update({ leftPanelOpen: !settings.leftPanelOpen })}
         onToggleRight={() => void update({ rightPanelOpen: !settings.rightPanelOpen })}
+        rot={rot}
+        onLockRot={() => void helios().rot.lock().then(setRot)}
       />
       <div className="cols">
         {settings.leftPanelOpen && (
@@ -229,9 +250,17 @@ export function App() {
             dueCards={dueCards}
             onReviewCards={() => void send('Frag mich bitte meine fälligen Karteikarten ab.')}
             googleConnected={googleConnected}
+            zentrale={{ ...zentrale, tresor: rot?.setUp ? rot.entries.length : null }}
+            onShowZentrale={(c) => { setView('chat'); setCenter(c) }}
           />
         )}
-        {center === 'projekt' ? (
+        {center === 'boerse' ? (
+          <BoersePage busy={busy} onAsk={(t) => void askNew(t)} />
+        ) : center === 'auto' ? (
+          <AutoPage busy={busy} onAsk={(t) => void askNew(t)} onOpenChat={(id) => void openChat(id)} onOpenNote={(rel) => void helios().vault.openNote(rel).catch((e) => setNotice(cleanError(e)))} />
+        ) : center === 'tresor' ? (
+          <TresorPage onOpenSettings={() => setView('settings')} />
+        ) : center === 'projekt' ? (
           <ProjectView
             projectId={settings.activeProjectId}
             projectName={projectName}

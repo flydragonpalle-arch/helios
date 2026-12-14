@@ -8,7 +8,7 @@ import { MEMORY_FILES, emptyMemoryFile, parseMemory } from '../gedaechtnis/memor
 import { newProjectNote } from '../projekte/projektdatei'
 
 export const AGENT_DIR = 'Agent'
-export const SUBDIRS = ['Chats', 'Gedächtnis', 'Projekte', 'Lernen', 'Protokoll', 'Helios'] as const
+export const SUBDIRS = ['Chats', 'Gedächtnis', 'Projekte', 'Lernen', 'Börse', 'Automatisierung', 'Protokoll', 'Helios'] as const
 
 const AGENT_README = `# Agent
 
@@ -18,6 +18,8 @@ Dieser Ordner gehört **Helios**, deinem persönlichen KI-Agenten. Helios schrei
 - **Gedächtnis/**: Vorlieben und Fakten, nur nach deiner Bestätigung gespeichert
 - **Projekte/**: ein Ordner pro Projekt mit Ziel, Termin und Aufgaben
 - **Lernen/**: Karteikarten und Quiz-Ergebnisse
+- **Börse/**: Watchlist, Musterdepot und Marktlage (lesbare Übersicht)
+- **Automatisierung/**: Ergebnisse wiederkehrender Aufgaben, ein Ordner pro Automatisierung
 - **Protokoll/**: jede Aktion von Helios, ein Eintrag pro Tag
 - **Helios/**: Regeln und Persönlichkeit. Änderungen in Regeln.md gelten ab der nächsten Nachricht.
 
@@ -44,6 +46,14 @@ export class VaultService {
       throw new VaultError('Schutzregel: Helios schreibt nur in den Ordner Agent/.')
     }
     return target
+  }
+
+  /** Schreibt eine Datei in Agent/ (Ordner werden angelegt). Liefert den Pfad relativ zum Vault. */
+  async writeAgentFile(rel: string[], content: string): Promise<string> {
+    const abs = this.agentPath(...rel)
+    await fs.mkdir(path.dirname(abs), { recursive: true })
+    await atomicWrite(abs, content)
+    return [AGENT_DIR, ...rel].join('/')
   }
 
   async status(): Promise<VaultStatus> {

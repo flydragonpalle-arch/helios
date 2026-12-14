@@ -1,0 +1,17 @@
+/* Stufe Rot: Boxen im Chat */
+.rot-box { max-width: 720px; }
+.rot-field { display: grid; grid-template-columns: 150px 280px auto; align-items: center; gap: 12px; }
+.rot-field > span { color: var(--muted); }
+.rot-field em { font-style: normal; color: var(--muted); font-size: 12px; }
+.rot-field input { background: #0b0503; border: 1px solid #6a2a22; border-radius: 6px; padding: 7px 10px; color: var(--ink); font-family: 'JetBrains Mono', monospace; }
+.rot-field input:focus { outline: 1px solid var(--red); }
+.rot-error { color: var(--red); font-weight: 600; }
+.rot-ok { color: #7ee08a; }
+.rot-note { color: var(--muted); font-size: 12px; }
+.rot-note.echt { color: var(--red); letter-spacing: 0.08em; font-weight: 600; }
+.btn-red { min-height: 36px; padding: 0 14px; border-radius: 6px; background: var(--red); color: #1a0402; font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.btn-red:disabled { opacity: 0.45; }
+.tresor-fields { background: #0b0503; border: 1px solid #3a1d16; border-radius: 6px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.tresor-row { display: grid; grid-template-columns: 110px 1fr auto auto; align-items: center; gap: 10px; }
+.tr-label { color: var(--muted); }
+.tr-value { word-break: break-all; user-select: text; }

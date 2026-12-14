@@ -13,7 +13,7 @@ import { buildSystemPrompt, conversationFor } from '../persoenlichkeit/prompt'
 import { ProviderError, type Provider } from '../gehirn/types'
 import type { ChatStore, SettingsStore } from '../speicher/store'
 import type { VaultService } from '../obsidian/vault'
-import { baseTools, ToolRunner, type InteractionRequest, type ToolContext } from '../werkzeuge'
+import { baseTools, ToolRunner, type InteractionRequest, type ToolContext, type ToolDef } from '../werkzeuge'
 import type { HeliosMcpServer } from '../werkzeuge/mcpServer'
 import { PlanTracker, planTools } from '../planung/plan'
 import { ProjectFiles } from '../projekte/projekte'
@@ -36,6 +36,21 @@ export interface ToolEnvironment {
   google?: GoogleApi
   /** Zeitzone für Kalender, z. B. Europe/Berlin */
   timeZone?: string
+  /** Weitere Bausteine (Stufe 4b: Tresor, Börse, Automatisierung) mit Werkzeugen und Regeln */
+  extensions?: Extension[]
+}
+
+/** Ein Baustein, der Werkzeuge und Regeln beisteuert. */
+export interface Extension {
+  tools(o: { auto: boolean; projectId: string }): ToolDef[]
+  rules?(o: { auto: boolean }): string | null
+}
+
+/** Eine Runde ohne dich: Automatisierung. Bestätigungen gibt es dann nicht, Gelb und Rot werden abgelehnt. */
+export interface SendOptions {
+  auto?: boolean
+  /** Name der Automatisierung (für Protokoll und Chat-Titel) */
+  title?: string
 }
 
 export type Emit = <K extends keyof HeliosEvents>(event: K, payload: HeliosEvents[K]) => void
@@ -205,7 +220,8 @@ export class HeliosCore {
     return this.busy !== null
   }
 
-  async send(chatId: string, text: string, depth: AnswerDepth = 'normal'): Promise<SendResult> {
+  async send(chatId: string, text: string, depth: AnswerDepth = 'normal', opts: SendOptions = {}): Promise<SendResult> {
+    const auto = opts.auto === true
     if (this.busy) return { ok: false, code: 'BUSY', message: 'Helios arbeitet noch an der letzten Anfrage.' }
     const chat = await this.chats.get(chatId)
     if (!chat) return { ok: false, code: 'NOT_FOUND', message: 'Chat nicht gefunden.' }
@@ -228,7 +244,7 @@ export class HeliosCore {
     const ts = this.now().toISOString()
     const userMsg: ChatMessage = { id: randomUUID(), role: 'user', text: userText, createdAt: ts, depth }
     chat.messages.push(userMsg)
-    if (chat.title === 'Neuer Chat' && depth === 'normal') chat.title = makeTitle(userText)
+    if (chat.title === 'Neuer Chat' && depth === 'normal') chat.title = opts.title ? `⟳ ${opts.title}` : makeTitle(userText)
     const reply: ChatMessage = { id: randomUUID(), role: 'assistant', text: '', createdAt: ts, provider: providerId, depth }
     chat.updatedAt = ts
     await this.chats.save(chat)
@@ -258,14 +274,25 @@ export class HeliosCore {
           vaultPath: vaultOk ? s.vaultPath : null,
           workDir: this.toolEnv.workDir,
           blockedDirs: this.toolEnv.blockedDirs,
-          confirm: async (req) => (await this.interact(chatId, { kind: 'confirm', ...req }, controller.signal)).ok,
+          confirm: async (req) => {
+            if (auto) return this.skipInAuto(opts.title, req.title)
+            return (await this.interact(chatId, { kind: 'confirm', ...req }, controller.signal)).ok
+          },
           choose: async (req) => {
+            if (auto) return (this.skipInAuto(opts.title, req.title), null)
             const a = await this.interact(chatId, { kind: 'confirm', ...req }, controller.signal)
             // Nur Möglichkeiten aus der Anfrage zählen; „nein“ oder Abbruch = null
             const c = req.choices.find((x) => x.value === a.choice)
             return a.ok && c ? c.value : null
           },
-          interact: (req) => this.interact(chatId, req, controller.signal),
+          interact: (req) => {
+            if (!auto) return this.interact(chatId, req, controller.signal)
+            // Ohne dich: Pläne laufen (Gelbes wird ohnehin abgelehnt), alles andere wird abgelehnt
+            type A = Extract<InteractionAnswer, { kind: typeof req.kind }>
+            if (req.kind === 'plan') return Promise.resolve({ kind: 'plan', choice: 'ja' } as A)
+            this.skipInAuto(opts.title, 'title' in req ? String(req.title) : req.kind)
+            return Promise.resolve(DECLINE[req.kind] as A)
+          },
           log: (level, text) => this.log(level, text)
         }
         const tools = [
@@ -290,7 +317,8 @@ export class HeliosCore {
                 })
               ]
             : []),
-          ...(this.toolEnv.google?.connected() ? googleTools(this.toolEnv.google, this.tz(), () => isoDay(this.now())) : [])
+          ...(this.toolEnv.google?.connected() ? googleTools(this.toolEnv.google, this.tz(), () => isoDay(this.now())) : []),
+          ...(this.toolEnv.extensions ?? []).flatMap((x) => x.tools({ auto, projectId: chat.projectId }))
         ]
         runner = new ToolRunner(tools, ctx, onStep)
         if (providerId === 'claude-code' && this.toolEnv.mcp) session = await this.toolEnv.mcp.open(runner)
@@ -303,7 +331,9 @@ export class HeliosCore {
         rules, memory, includeMemory, projectName: this.projectName(chat.projectId), now: this.now(), depth,
         tools: !!runner, vault: vaultOk, projectBrief: brief, learnMode: !!chat.learnMode,
         google: runner && this.toolEnv?.google?.connected() ? { email: s.google.email } : undefined,
-        timeZone: this.tz()
+        timeZone: this.tz(),
+        auto,
+        extraRules: runner ? (this.toolEnv?.extensions ?? []).map((x) => x.rules?.({ auto }) ?? null).filter((x): x is string => !!x) : []
       })
       let raw = ''
       const answer = await provider.send({
@@ -417,6 +447,12 @@ export class HeliosCore {
     }
   }
 
+  /** In einer Automatisierung: Bestätigung nicht möglich, also ablehnen und protokollieren. */
+  private skipInAuto(name: string | undefined, what: string): false {
+    this.log('warn', `Automatisierung${name ? ` „${name}“` : ''}: „${what}“ übersprungen (braucht deine Bestätigung)`)
+    return false
+  }
+
   private setState(chatId: string | null, state: AgentState, detail?: string): void {
     this.emit('agent:state', { chatId, state, detail })
   }
@@ -503,13 +539,17 @@ const DECLINE: { [K in InteractionAnswer['kind']]: Extract<InteractionAnswer, { 
   confirm: { kind: 'confirm', ok: false },
   plan: { kind: 'plan', choice: 'nein' },
   quiz: { kind: 'quiz', choice: null, next: 'stopp' },
-  cards: { kind: 'cards', ratings: [] }
+  cards: { kind: 'cards', ratings: [] },
+  rot: { kind: 'rot', ok: false },
+  tresor: { kind: 'tresor', ok: false }
 }
 
 const WAIT_LABEL: Partial<Record<InteractionAnswer['kind'], string>> = {
   plan: 'Plan wartet auf Freigabe',
   quiz: 'Quiz: deine Antwort',
-  cards: 'Karteikarten'
+  cards: 'Karteikarten',
+  rot: 'Stufe Rot: Masterpasswort',
+  tresor: 'Tresor geöffnet'
 }
 
 export function makeTitle(text: string): string {

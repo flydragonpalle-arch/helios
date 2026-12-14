@@ -31,6 +31,20 @@ export function sanitizeAnswer(raw: unknown): InteractionAnswer | null {
         .map((r) => ({ id: r.id.slice(0, 200), rating: r.rating }))
       return { kind: 'cards', ratings }
     }
+    case 'rot': {
+      const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined)
+      const values: Record<string, string> = {}
+      if (a.values && typeof a.values === 'object') {
+        for (const [k, v] of Object.entries(a.values as Record<string, unknown>).slice(0, 12)) {
+          if (/^[\w-]{1,30}$/.test(k) && typeof v === 'string') values[k] = v.slice(0, 4000)
+        }
+      }
+      const password = str(a.password, 200)
+      const code = str(a.code, 12)
+      return { kind: 'rot', ok: a.ok === true, ...(password ? { password } : {}), ...(code ? { code } : {}), ...(Object.keys(values).length ? { values } : {}) }
+    }
+    case 'tresor':
+      return { kind: 'tresor', ok: true }
     default:
       return null
   }

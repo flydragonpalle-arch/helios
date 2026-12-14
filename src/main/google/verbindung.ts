@@ -113,7 +113,7 @@ export class GoogleAuth {
           code_challenge_method: 'S256',
           state,
           access_type: 'offline',
-          prompt: 'consent'
+          prompt: 'consent select_account'
         })
         this.openBrowser(`${AUTH_URL}?${params}`).catch((e) => finish(e))
       })

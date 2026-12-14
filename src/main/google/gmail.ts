@@ -84,7 +84,7 @@ export function buildMime(m: { to: string[]; cc: string[]; subject: string; text
   return lines.join('\r\n')
 }
 
-function b64url(s: string): string {
+export function b64url(s: string): string {
   return Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 

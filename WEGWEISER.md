@@ -29,6 +29,13 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Einrichtungsassistent beim ersten Start | `einstellungen/SetupView.tsx` |
 | Seite „Über Helios“: Texte | `ueber-helios/texte.ts` |
 | Seite „Über Helios“: Aussehen | `ueber-helios/AboutView.tsx`, `ueber-helios/ueber-helios.css` |
+| Börsen-Seite (Watchlist, Musterdepot, Marktlage) | `zentrale/BoersePage.tsx`, `zentrale/zentrale.css` |
+| Automatisierungs-Seite | `zentrale/AutoPage.tsx` |
+| Tresor-Seite | `zentrale/TresorPage.tsx` |
+| Rote Box (Masterpasswort, E-Mail-Code) und Tresor-Box | `rot/RotBox.tsx`, `rot/rot.css` |
+| Anzeige „Rot gesperrt / offen“ oben rechts | `leisten/TopBar.tsx` (RotPill) |
+| Bereich „Zentrale“ in der linken Leiste | `leisten/Sidebar.tsx` |
+| Masterpasswort in den Einstellungen | `einstellungen/RotSection.tsx` |
 | Wie alles zusammengesetzt wird | `App.tsx` |
 
 ## Verhalten (Hauptprozess, `src/main/`)
@@ -68,6 +75,17 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | YouTube-Suche | `google/youtube.ts` |
 | Regeln für Google im Prompt | `persoenlichkeit/personality.ts` (GOOGLE_RULES) |
 | Warten auf deine Eingabe (Bestätigung, Plan, Quiz, Karten) | `kern/core.ts` (interact) |
+| Masterpasswort: Mindestlänge, Sperre, 5-Minuten-Fenster | `rot/tresor.ts` (MIN_PASSWORD, WINDOW_MS) |
+| Ab welchem Betrag der E-Mail-Code nötig ist (500 €) | `rot/freigabe.ts` (CODE_AB_EUR) |
+| Verschlüsselung, Notfallschlüssel | `rot/krypto.ts` |
+| Tresor-Werkzeuge, welche Felder geheim sind | `rot/werkzeuge.ts` |
+| Kursquelle (Yahoo), Umrechnung in Euro | `boerse/kurse.ts` |
+| Musterdepot: Startkapital, Orders | `boerse/depot.ts` (START_KAPITAL) |
+| Echten Broker anschließen | `boerse/broker.ts`, `index.ts` (boerseDeps.broker) |
+| Börsen-Werkzeuge | `boerse/werkzeuge.ts` |
+| Zeitplan der Automatisierungen, Nachholen | `automatisierung/routinen.ts`, `automatisierung/zeitplan.ts` |
+| Was eine Automatisierung darf | `kern/bausteine.ts`, `persoenlichkeit/personality.ts` (AUTO_RUN_RULES) |
+| Regeln für Börse, Tresor, Automatisierung im Prompt | `persoenlichkeit/personality.ts` (BOERSE_RULES, ROT_RULES, AUTOMATION_RULES) |
 
 ## Gemeinsam und Tests
 
@@ -75,7 +93,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 |---|---|
 | Datentypen (Einstellungen, Chat, Nachricht) | `src/shared/types.ts` |
 | Neue Funktion für die Oberfläche freigeben | `src/preload/index.ts` und `src/main/index.ts` |
-| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts`, `tests/stufe3.test.ts` |
+| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts`, `tests/stufe3.test.ts`, `tests/google.test.ts`, `tests/stufe4b.test.ts` |
 | Live-Test mit echtem Claude Code (kostet etwas Abo) | `HELIOS_LIVE=1 npx vitest run tests/live.test.ts` |
 
 ## Stufen
