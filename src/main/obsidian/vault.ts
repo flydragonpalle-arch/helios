@@ -2,10 +2,11 @@
 
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { Chat, DetectedVault, LogEntry, MemoryEntry, MemoryKind, QuizItem, VaultStatus } from '../../shared/types'
+import type { Chat, DetectedVault, LogEntry, MemoryEntry, MemoryKind, QuizItem, TeamMember, VaultStatus } from '../../shared/types'
 import { DEFAULT_RULES } from '../persoenlichkeit/personality'
 import { MEMORY_FILES, emptyMemoryFile, parseMemory } from '../gedaechtnis/memory'
 import { newProjectNote } from '../projekte/projektdatei'
+import { SPEZIALISTEN } from '../team/spezialisten'
 
 export const AGENT_DIR = 'Agent'
 export const SUBDIRS = ['Chats', 'Gedächtnis', 'Projekte', 'Lernen', 'Börse', 'Automatisierung', 'Protokoll', 'Helios'] as const
@@ -217,6 +218,7 @@ export function renderChatNote(chat: Chat, projectName: string): string {
       const mark: Record<string, string> = { ok: '', running: '', error: ' (Fehler)', denied: ' (abgelehnt)' }
       body.push('', ...m.steps.map((s) => `> \`[${s.tool}]\` ${s.label.replace(/`/g, "'")}${mark[s.status] ?? ''}`))
     }
+    if (m.team?.length) body.push('', ...renderTeam(m.team))
     if (m.quiz?.length) body.push('', ...renderQuiz(m.quiz))
     body.push('', m.error ? `> Fehler: ${m.error}` : m.text, '')
     for (const p of m.proposals ?? []) {
@@ -276,4 +278,18 @@ export async function atomicWrite(p: string, content: string): Promise<void> {
   const tmp = `${p}.${process.pid}.tmp`
   await fs.writeFile(tmp, content)
   await fs.rename(tmp, p)
+}
+
+/** Team-Aufträge als einklappbare Obsidian-Callouts (Bericht aufklappbar). */
+function renderTeam(team: TeamMember[]): string[] {
+  const out: string[] = []
+  for (const m of team) {
+    const name = SPEZIALISTEN[m.spezialist]?.name ?? m.spezialist
+    const state = m.status === 'done' ? `fertig${m.secs !== undefined ? `, ${m.secs} s` : ''}` : `Fehler: ${m.error ?? ''}`
+    const auftrag = m.auftrag.replace(/\s+/g, ' ').slice(0, 160)
+    out.push(`> [!abstract]- Team · ${name} (${state}): ${auftrag}`)
+    for (const line of (m.result ?? '').split('\n')) out.push(`> ${line}`)
+    out.push('')
+  }
+  return out
 }

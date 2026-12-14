@@ -43,6 +43,7 @@ export function SettingsView({ settings, onSettings, onClose }: { settings: Sett
               <li><b>Gelb</b> ab Stufe 4b: Musterdepot (Spielgeld) kaufen/verkaufen, Automatisierungen anlegen/ändern/löschen</li>
               <li><b>Rot</b> (Masterpasswort): Tresor ansehen, anlegen, löschen (jedes Mal); echte Orders (Passwort gilt 5 Min., ab 500 € plus Code per E-Mail)</li>
               <li><b>Automatisierungen</b> dürfen nur Grünes: lesen, recherchieren, in Agent/ schreiben. Nie senden, ändern oder handeln.</li>
+              <li><b>Team</b> ab Stufe 5: Spezialisten haben nur ihre eigenen Werkzeuge und dieselben Regeln. Gelbes fragen sie mit ihrem Namen in der Box nach. Mails senden, Termine ändern, Tresor und echtes Geld bleiben bei Helios.</li>
             </ul>
             <p className="muted small">Nach 15 Werkzeug-Schritten fragt Helios, ob er weitermachen darf (höchstens 60). Schlüssel liegen verschlüsselt im macOS-Schlüsselbund. Jede Aktion steht im Protokoll.</p>
           </div>

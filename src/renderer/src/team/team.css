@@ -1,0 +1,30 @@
+/* Team-Box im Chat (gold: Helios' Team). */
+
+.team { border: 1px solid #ffd16655; border-radius: 8px; padding: 10px 14px; max-width: 920px; font-size: 13.5px; background: #110c04; margin-top: 6px; }
+.team-live { box-shadow: 0 0 0 1px #ffd16622, 0 0 18px #ff9f1c14; }
+.team-head { color: var(--gold); font-weight: 600; display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.team-head span:last-child { font-weight: 400; font-size: 12.5px; color: #ffd166bb; white-space: nowrap; }
+
+.team-member { border-top: 1px solid #ffffff0d; }
+.team-member:first-of-type { border-top: 0; }
+.tm-row { display: grid; grid-template-columns: 18px 150px minmax(0, 1.1fr) minmax(0, 1fr) 54px 34px; gap: 10px; align-items: center; padding: 5px 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+.tm-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-name { color: var(--gold); font-weight: 600; }
+.tm-task { color: var(--ink); }
+.tm-now { color: #b9f5ea; font-size: 12.5px; }
+.tm-state { color: var(--muted); font-size: 12px; text-align: right; }
+.tm-toggle { padding: 0; justify-self: end; }
+
+.tm-running .tm-glyph { color: var(--gold); animation: h-fade 1.2s ease-in-out infinite; }
+.tm-waiting .tm-glyph, .tm-waiting .tm-state, .tm-waiting .tm-now { color: var(--orange); }
+.tm-done .tm-glyph { color: var(--teal); }
+.tm-done .tm-now { color: var(--muted); }
+.tm-error .tm-glyph, .tm-error .tm-state { color: var(--red); }
+.tm-error .tm-now { color: var(--muted); }
+
+.tm-detail { margin: 2px 0 10px 28px; padding: 8px 12px; border-left: 2px solid #ffd16633; display: flex; flex-direction: column; gap: 6px; }
+.tm-detail .steps { margin-bottom: 0; }
+.tm-label { color: #ffd166aa; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; }
+.tm-auftrag { color: var(--muted); white-space: pre-wrap; }
+.tm-result { color: var(--ink); line-height: 1.5; }
+.tm-error { color: var(--red); }

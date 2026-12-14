@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { RotBox, TresorBox } from '../rot/RotBox'
 import type {
-  AgentState, AnswerDepth, Chat, ChatMessage, Interaction, InteractionAnswer, MemoryKind, Plan, ProviderId, QuizItem, ToolConfirm, ToolStep
+  AgentState, AnswerDepth, Chat, ChatMessage, Interaction, InteractionAnswer, MemoryKind, Plan, ProviderId, QuizItem, TeamMember, ToolConfirm, ToolStep
 } from '../../../shared/types'
 import { RichText } from './richText'
+import { Steps } from './Steps'
+import { TeamBox } from '../team/TeamBox'
 import { useKeys } from '../hilfen/tasten'
 import { PlanApproveBox, PlanBox } from '../planung/PlanBox'
 import { QuizBox, QuizHistory } from '../lernen/Quiz'
@@ -29,6 +31,8 @@ interface Props {
   liveSteps: ToolStep[]
   /** Plan der Antwort, die gerade entsteht */
   livePlan: Plan | null
+  /** Aufträge an Spezialisten in der Antwort, die gerade entsteht */
+  liveTeam: TeamMember[]
   /** Bereits beantwortete Quizfragen der Antwort, die gerade entsteht */
   liveQuiz: QuizItem[]
   /** Was gerade auf deine Eingabe wartet (Bestätigung, Plan, Quiz, Karten) */
@@ -54,7 +58,7 @@ export function ChatView(p: Props) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length, p.streaming?.text, p.consent, p.liveSteps.length, p.interaction, p.livePlan, p.liveQuiz.length])
+  }, [messages.length, p.streaming?.text, p.consent, p.liveSteps.length, p.interaction, p.livePlan, p.liveQuiz.length, p.liveTeam])
 
   useEffect(() => {
     if (!p.busy) inputRef.current?.focus()
@@ -114,6 +118,7 @@ export function ChatView(p: Props) {
           <>
             {p.livePlan && <PlanBox plan={p.livePlan} live />}
             <Steps steps={p.liveSteps} />
+            <TeamBox team={p.liveTeam} live />
             <QuizHistory items={p.liveQuiz} />
             {p.interaction && <InteractionBox i={p.interaction} quiz={p.liveQuiz} onAnswer={p.onAnswer} />}
             {!p.interaction && (
@@ -199,6 +204,7 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
       <>
         {m.plan && <PlanBox plan={m.plan} />}
         <Steps steps={m.steps ?? []} />
+        <TeamBox team={m.team ?? []} />
         <QuizHistory items={m.quiz ?? []} />
         <div className="msg msg-error">[fehler] {m.error}</div>
       </>
@@ -217,6 +223,7 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
     <>
     {m.plan && <PlanBox plan={m.plan} />}
     <Steps steps={m.steps ?? []} />
+    <TeamBox team={m.team ?? []} />
     <QuizHistory items={m.quiz ?? []} />
     <div className="msg msg-agent">
       <span className="pr-agent">helios &gt;</span> <RichText text={m.text} />
@@ -252,23 +259,6 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
       </div>
     </div>
     </>
-  )
-}
-
-const STEP_SUFFIX: Record<ToolStep['status'], string> = { running: ' …', ok: '', error: ' · fehler', denied: ' · abgelehnt' }
-
-/** Türkise Werkzeugzeilen, z. B. [websuche] Wetter Berlin */
-function Steps({ steps }: { steps: ToolStep[] }) {
-  if (!steps.length) return null
-  return (
-    <div className="steps" aria-label="Werkzeug-Schritte">
-      {steps.map((s) => (
-        <div key={s.id} className={`step step-${s.status}`} title={s.summary}>
-          <span className="step-tag">[{s.tool}]</span> <span className="step-label">{s.label}</span>
-          <span className="step-suffix">{s.status === 'denied' && s.summary === 'gesperrt' ? ' · gesperrt' : STEP_SUFFIX[s.status]}</span>
-        </div>
-      ))}
-    </div>
   )
 }
 

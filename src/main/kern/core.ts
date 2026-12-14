@@ -4,11 +4,11 @@
 import { randomUUID } from 'node:crypto'
 import type {
   AgentState, AnswerDepth, Chat, ChatMessage, ChatSummary, HeliosEvents, Interaction, InteractionAnswer, LogEntry, LogLevel,
-  MemoryEntry, MemoryKind, Project, ProjectInfo, ProviderId, SendResult, Settings, ToolStep
+  MemoryEntry, MemoryKind, Project, ProjectInfo, ProviderId, SendResult, Settings, TeamMember, ToolStep
 } from '../../shared/types'
 import { extractProposals, hidePartialMarker } from '../gedaechtnis/markers'
 import { addMemoryLine, editMemoryLine, looksSensitive } from '../gedaechtnis/memory'
-import { DEFAULT_RULES } from '../persoenlichkeit/personality'
+import { DEFAULT_RULES, TEAM_RULES } from '../persoenlichkeit/personality'
 import { buildSystemPrompt, conversationFor } from '../persoenlichkeit/prompt'
 import { ProviderError, type Provider } from '../gehirn/types'
 import type { ChatStore, SettingsStore } from '../speicher/store'
@@ -22,6 +22,7 @@ import { projectBrief, projectTools } from '../projekte/werkzeuge'
 import { LearnFiles } from '../lernen/lernen'
 import { QuizSession, learnTools } from '../lernen/werkzeuge'
 import { googleTools, type GoogleApi } from '../google'
+import { specialistPrompt, teamTool } from '../team'
 
 /** Wo Werkzeuge laufen dürfen. Ohne diese Angabe antwortet Helios ohne Werkzeuge. */
 export interface ToolEnvironment {
@@ -38,6 +39,8 @@ export interface ToolEnvironment {
   timeZone?: string
   /** Weitere Bausteine (Stufe 4b: Tresor, Börse, Automatisierung) mit Werkzeugen und Regeln */
   extensions?: Extension[]
+  /** Stufe 5: Helios darf Aufträge an Spezialisten geben (Werkzeug „team“) */
+  team?: boolean
 }
 
 /** Ein Baustein, der Werkzeuge und Regeln beisteuert. */
@@ -265,8 +268,17 @@ export class HeliosCore {
     let session: { url: string; close(): void } | undefined
     const tracker = new PlanTracker((plan) => this.emit('agent:plan', { chatId, messageId: reply.id, plan }))
     const quiz = new QuizSession((item) => this.emit('agent:quiz', { chatId, messageId: reply.id, item }))
+    const team: TeamMember[] = []
+    const onMember = (m: TeamMember) => {
+      const i = team.findIndex((x) => x.id === m.id)
+      if (i >= 0) team[i] = m
+      else team.push(m)
+      this.emit('agent:team', { chatId, messageId: reply.id, member: m })
+    }
     try {
       const vaultOk = await this.vaultReady()
+      const [rules, memory] = await Promise.all([this.rulesText(), this.memoryForPrompt()])
+      const includeMemory = providerId === 'claude-code' || s.gemini.sendMemory
       if (this.toolEnv) {
         const ctx: ToolContext = {
           signal: controller.signal,
@@ -320,11 +332,23 @@ export class HeliosCore {
           ...(this.toolEnv.google?.connected() ? googleTools(this.toolEnv.google, this.tz(), () => isoDay(this.now())) : []),
           ...(this.toolEnv.extensions ?? []).flatMap((x) => x.tools({ auto, projectId: chat.projectId }))
         ]
+        if (this.toolEnv.team) {
+          const own = [...tools]
+          tools.push(
+            teamTool({
+              provider,
+              tools: () => own,
+              mcp: this.toolEnv.mcp,
+              system: (sp) =>
+                specialistPrompt(sp, { now: this.now(), timeZone: this.tz(), projectName: this.projectName(chat.projectId), memory: includeMemory ? memory : [], auto }),
+              onMember,
+              onUsage: (u) => this.emit('usage', u)
+            })
+          )
+        }
         runner = new ToolRunner(tools, ctx, onStep)
         if (providerId === 'claude-code' && this.toolEnv.mcp) session = await this.toolEnv.mcp.open(runner)
       }
-      const [rules, memory] = await Promise.all([this.rulesText(), this.memoryForPrompt()])
-      const includeMemory = providerId === 'claude-code' || s.gemini.sendMemory
       const project = this.settings.get().projects.find((p) => p.id === chat.projectId)
       const brief = vaultOk && project ? await projectBrief(this.projectFiles, project, this.now()).catch(() => '') : ''
       const system = buildSystemPrompt({
@@ -333,7 +357,9 @@ export class HeliosCore {
         google: runner && this.toolEnv?.google?.connected() ? { email: s.google.email } : undefined,
         timeZone: this.tz(),
         auto,
-        extraRules: runner ? (this.toolEnv?.extensions ?? []).map((x) => x.rules?.({ auto }) ?? null).filter((x): x is string => !!x) : []
+        extraRules: runner
+          ? [...(this.toolEnv?.extensions ?? []).map((x) => x.rules?.({ auto }) ?? null), this.toolEnv?.team ? TEAM_RULES : null].filter((x): x is string => !!x)
+          : []
       })
       let raw = ''
       const answer = await provider.send({
@@ -372,6 +398,7 @@ export class HeliosCore {
     if (steps.length) reply.steps = steps.map((x) => (x.status === 'running' ? { ...x, status: 'error' as const, summary: 'abgebrochen' } : x))
     const plan = tracker.finish()
     if (plan) reply.plan = plan
+    if (team.length) reply.team = team
     if (quiz.items.length) {
       reply.quiz = quiz.items
       await this.recordQuiz(quiz)

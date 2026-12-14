@@ -94,6 +94,7 @@ async function boot(): Promise<void> {
     mcp,
     google,
     timeZone: localTimeZone(),
+    team: true,
     extensions: [rotExtension(rotDeps), boerseExtension(boerseDeps), autoExtension(autoStore, () => new Date(), autoChanged)]
   })
 

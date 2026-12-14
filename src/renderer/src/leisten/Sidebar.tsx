@@ -34,6 +34,7 @@ const TOOLS: [string, 'gruen' | 'gelb' | 'rot', string?][] = [
   ['Websuche', 'gruen'], ['Webseiten lesen', 'gruen'], ['Dateien lesen', 'gruen'], ['Rechner', 'gruen'],
   ['Planung', 'gruen', 'große Pläne gibst du vorher mit [j] frei'], ['Projekte', 'gruen', 'schreibt nur in Agent/Projekte/'],
   ['Quiz & Karteikarten', 'gruen', 'schreibt nur in Agent/Lernen/'],
+  ['Team', 'gruen', 'Spezialisten Recherche, Code, Finanzen, Lernen + Schreiben; Gelbes fragen sie wie Helios mit [j]'],
   ['Dateien schreiben', 'gelb'], ['Code ausführen', 'gelb'], ['Terminal', 'gelb']
 ]
 

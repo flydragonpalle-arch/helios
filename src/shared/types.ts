@@ -184,6 +184,8 @@ export interface ChatMessage {
   steps?: ToolStep[]
   plan?: Plan
   quiz?: QuizItem[]
+  /** Stufe 5: Aufträge an Spezialisten in dieser Antwort */
+  team?: TeamMember[]
 }
 
 export interface Chat {
@@ -255,6 +257,23 @@ export type SendResult =
   | { ok: false; code: 'GEMINI_CONSENT_REQUIRED' | 'BUSY' | 'NO_KEY' | 'EMPTY' | 'NOT_FOUND'; message: string }
 
 /** Ereignisse vom Hauptprozess an die Oberfläche. */
+/** Stufe 5: die Spezialisten im Team von Helios */
+export type SpezialistId = 'recherche' | 'code' | 'finanzen' | 'lernen'
+
+/** Ein Auftrag an einen Spezialisten, live im Chat sichtbar. */
+export interface TeamMember {
+  id: string
+  spezialist: SpezialistId
+  auftrag: string
+  status: 'running' | 'waiting' | 'done' | 'error'
+  steps: ToolStep[]
+  /** Bericht an Helios (aufklappbar) */
+  result?: string
+  error?: string
+  /** Dauer in Sekunden, wenn fertig */
+  secs?: number
+}
+
 export interface HeliosEvents {
   'agent:state': { chatId: string | null; state: AgentState; detail?: string }
   'agent:delta': { chatId: string; messageId: string; text: string }
@@ -262,6 +281,7 @@ export interface HeliosEvents {
   'agent:interaction': { chatId: string; interaction: Interaction | null }
   'agent:plan': { chatId: string; messageId: string; plan: Plan }
   'agent:quiz': { chatId: string; messageId: string; item: QuizItem }
+  'agent:team': { chatId: string; messageId: string; member: TeamMember }
   'projects:changed': { projectId: string }
   'learn:changed': { due: number }
   'agent:done': { chatId: string; chat: Chat }

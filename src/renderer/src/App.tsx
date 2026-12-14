@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
-  AgentState, AnswerDepth, Chat, ChatSummary, RotStatus, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind, Plan, QuizItem, Settings, ToolStep, UsageInfo
+  AgentState, AnswerDepth, Chat, ChatSummary, RotStatus, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind, Plan, QuizItem, Settings, TeamMember, ToolStep, UsageInfo
 } from '../../shared/types'
 import { helios } from './api'
 import { ChatView, type PendingConsent } from './chat/ChatView'
@@ -28,6 +28,7 @@ export function App() {
   const [liveSteps, setLiveSteps] = useState<ToolStep[]>([])
   const [livePlan, setLivePlan] = useState<Plan | null>(null)
   const [liveQuiz, setLiveQuiz] = useState<QuizItem[]>([])
+  const [liveTeam, setLiveTeam] = useState<TeamMember[]>([])
   const [interaction, setInteraction] = useState<Interaction | null>(null)
   const [center, setCenter] = useState<Center>('chat')
   const [rot, setRot] = useState<RotStatus | null>(null)
@@ -92,6 +93,13 @@ export function App() {
       api.on('agent:quiz', (e) => {
         if (e.chatId === chatRef.current?.id) setLiveQuiz((prev) => [...prev, e.item])
       }),
+      api.on('agent:team', (e) => {
+        if (e.chatId !== chatRef.current?.id) return
+        setLiveTeam((prev) => {
+          const i = prev.findIndex((x) => x.id === e.member.id)
+          return i >= 0 ? prev.map((x, j) => (j === i ? e.member : x)) : [...prev, e.member]
+        })
+      }),
       api.on('projects:changed', () => {
         setProjectRefresh((n) => n + 1)
         void api.settings.get().then(setSettings)
@@ -129,6 +137,7 @@ export function App() {
     setLiveSteps([])
     setLivePlan(null)
     setLiveQuiz([])
+    setLiveTeam([])
     try {
       const r = await helios().chats.send(c.id, text, depth)
       if (!r.ok) {
@@ -147,6 +156,7 @@ export function App() {
       setLiveSteps([])
       setLivePlan(null)
       setLiveQuiz([])
+      setLiveTeam([])
       setInteraction(null)
       setProjectRefresh((n) => n + 1)
     }
@@ -282,6 +292,7 @@ export function App() {
           liveSteps={liveSteps}
           livePlan={livePlan}
           liveQuiz={liveQuiz}
+          liveTeam={liveTeam}
           interaction={interaction}
           consent={consent}
           notice={notice}
