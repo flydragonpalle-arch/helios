@@ -36,6 +36,8 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Anzeige „Rot gesperrt / offen“ oben rechts | `leisten/TopBar.tsx` (RotPill) |
 | Bereich „Zentrale“ in der linken Leiste | `leisten/Sidebar.tsx` |
 | Masterpasswort in den Einstellungen | `einstellungen/RotSection.tsx` |
+| Team-Box im Chat (Spezialisten live, Bericht aufklappen) | `team/TeamBox.tsx`, `team/team.css` |
+| Werkzeugzeilen (türkis) | `chat/Steps.tsx` |
 | Wie alles zusammengesetzt wird | `App.tsx` |
 
 ## Verhalten (Hauptprozess, `src/main/`)
@@ -85,6 +87,10 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Börsen-Werkzeuge | `boerse/werkzeuge.ts` |
 | Zeitplan der Automatisierungen, Nachholen | `automatisierung/routinen.ts`, `automatisierung/zeitplan.ts` |
 | Was eine Automatisierung darf | `kern/bausteine.ts`, `persoenlichkeit/personality.ts` (AUTO_RUN_RULES) |
+| Spezialisten: Rollen und erlaubte Werkzeuge | `team/spezialisten.ts` |
+| Wie viele gleichzeitig arbeiten, Länge der Berichte | `team/team.ts` (parallelFor, MAX_AUFTRAEGE) |
+| Prompt der Spezialisten | `team/prompt.ts` (SPECIALIST_RULES) |
+| Wann Helios das Team einsetzt | `persoenlichkeit/personality.ts` (TEAM_RULES) |
 | Regeln für Börse, Tresor, Automatisierung im Prompt | `persoenlichkeit/personality.ts` (BOERSE_RULES, ROT_RULES, AUTOMATION_RULES) |
 
 ## Gemeinsam und Tests
@@ -93,7 +99,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 |---|---|
 | Datentypen (Einstellungen, Chat, Nachricht) | `src/shared/types.ts` |
 | Neue Funktion für die Oberfläche freigeben | `src/preload/index.ts` und `src/main/index.ts` |
-| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts`, `tests/stufe3.test.ts`, `tests/google.test.ts`, `tests/stufe4b.test.ts` |
+| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts`, `tests/stufe3.test.ts`, `tests/google.test.ts`, `tests/stufe4b.test.ts`, `tests/stufe5.test.ts` |
 | Live-Test mit echtem Claude Code (kostet etwas Abo) | `HELIOS_LIVE=1 npx vitest run tests/live.test.ts` |
 
 ## Stufen
