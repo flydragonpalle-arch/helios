@@ -151,10 +151,42 @@ export function BoersePage({ busy, onAsk }: Props) {
           )}
         </section>
 
-        <section className="pbox">
-          <h3>Echtes Depot <span className="tag echt">ECHTES GELD</span></h3>
-          {d.broker ? <p>Verbunden: {d.broker}</p> : <p className="muted">Noch kein Broker verbunden. Kommt am Ende bei der Einrichtung.</p>}
-          <p className="muted small">Jede Order: genaue Vorschau + Masterpasswort (danach 5 Min. gültig) · ab 500 € zusätzlich Code per E-Mail.</p>
+        <section className="pbox zt-wide">
+          <h3>Plus500 · Order-Zettel <span className="tag echt">ECHTES GELD</span></h3>
+          <p className="muted small">Plus500 hat keine Schnittstelle und verbietet automatisches Handeln. Helios rechnet deine Order durch (Menge, Margin, Stop-Loss, Take-Profit), du tippst sie selbst in Plus500 ein. Sag z. B. „Zettel: Kauf Nvidia für 200 € Einsatz, Hebel 5, Stop bei 120 €“.</p>
+          {(d.zettel ?? []).length ? (
+            <table className="zt-table zt-zettel">
+              <thead><tr><th>Order</th><th>Kurs</th><th>Hebel</th><th>Stop / Ziel</th><th>Margin</th><th>Risiko</th><th></th></tr></thead>
+              <tbody>
+                {(d.zettel ?? []).slice(0, 8).map((z) => (
+                  <tr key={z.id} className={z.status}>
+                    <td>{z.aktion === 'kauf' ? 'Kauf' : 'Verkauf'} {z.menge.toLocaleString('de-DE')} {z.name}<span className="zt-date">{new Date(z.zeit).toLocaleDateString('de-DE')}</span></td>
+                    <td>{eur(z.kurs)}</td>
+                    <td>1:{z.hebel}</td>
+                    <td>{z.stopLoss !== null ? eur(z.stopLoss) : <span className="dn">kein SL</span>} / {z.takeProfit !== null ? eur(z.takeProfit) : '–'}</td>
+                    <td>{eur(z.margin)}</td>
+                    <td className="dn">{z.risiko !== null ? `−${eur(z.risiko)}` : 'offen'}</td>
+                    <td>
+                      {z.status === 'offen' ? (
+                        <span className="zt-zettel-btns">
+                          <button className="mini" onClick={() => void helios().boerse.zettelStatus(z.id, 'ausgefuehrt').then(setD)}>eingetippt</button>
+                          <button className="mini" onClick={() => void helios().boerse.zettelStatus(z.id, 'verworfen').then(setD)}>verwerfen</button>
+                        </span>
+                      ) : (
+                        <span className="muted small">{z.status === 'ausgefuehrt' ? '✓ eingetippt' : 'verworfen'}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="muted">Noch keine Order-Zettel.</p>
+          )}
+          <div className="row">
+            <button className="ghost" onClick={() => void helios().boerse.openPlus500()}>Plus500 öffnen ↗</button>
+            <span className="muted small">CFDs mit Hebel: Du kannst schnell viel verlieren. Information, keine Anlageberatung.</span>
+          </div>
         </section>
       </div>
     </Seite>

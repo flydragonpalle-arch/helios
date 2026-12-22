@@ -19,6 +19,7 @@ import { findClientFile, readClientFile, type ClientFile } from './google/client
 import { b64url, buildMime } from './google/gmail'
 import { EmailCode, RevealBox, RotStore, RotError, type Keychain } from './rot'
 import { BoerseStore, QuoteSource } from './boerse'
+import { PLUS500_URL } from './boerse/zettel'
 import { AutoScheduler, AutoStore, nextRun } from './automatisierung'
 import { autoExtension, boerseExtension, rotExtension } from './kern/bausteine'
 import { safeFileName } from './obsidian/vault'
@@ -89,7 +90,7 @@ async function boot(): Promise<void> {
   })
   await boerse.load()
   const quotes = new QuoteSource()
-  const boerseDeps = { quotes, store: boerse, broker: () => null, rot: rotDeps, changed: (d: ReturnType<typeof boerse.data>) => emit('boerse:changed', d) }
+  const boerseDeps = { quotes, store: boerse, broker: () => null, rot: rotDeps, changed: (d: ReturnType<typeof boerse.data>) => emit('boerse:changed', d), openPlus500: () => shell.openExternal(PLUS500_URL) }
 
   const autoStore = new AutoStore(path.join(data, 'automatisierung.json'))
   await autoStore.load()
@@ -359,6 +360,15 @@ async function boot(): Promise<void> {
     emit('boerse:changed', d)
     return d
   })
+  handle('boerse:zettelStatus', async (id: unknown, status: unknown) => {
+    if (typeof id !== 'string' || (status !== 'ausgefuehrt' && status !== 'verworfen')) throw new Error('Ungültiger Zettel')
+    const z = await boerse.setZettelStatus(id, status)
+    core.log('info', `Order-Zettel ${z.id}: ${status === 'ausgefuehrt' ? 'in Plus500 ausgeführt' : 'verworfen'}`)
+    const d = boerse.data()
+    emit('boerse:changed', d)
+    return d
+  })
+  handle('boerse:openPlus500', () => shell.openExternal(PLUS500_URL))
   handle('boerse:resetMuster', async () => {
     await boerse.resetMuster()
     core.log('info', 'Musterdepot zurückgesetzt (10.000 € Spielgeld)')

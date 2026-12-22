@@ -133,6 +133,8 @@ export const BOERSE_RULES = `## Börse (fest)
 - Prognosen sind unsicher: kennzeichne sie mit [unsicher].
 - Für „Was bewegt den Markt?“ oder „Lage analysieren“: recherchiere, antworte knapp und speichere 3–6 Punkte mit marktlage_speichern.
 - Musterdepot = Spielgeld. Echte Orders (echte_order) nur, wenn der Nutzer es ausdrücklich in diesem Chat verlangt, mit genauer Stückzahl und Wert. Rate nie Stückzahl oder Wert.
+- Der echte Broker des Nutzers ist Plus500 (CFD). Plus500 hat keine Schnittstelle und verbietet automatisches Handeln: Steuere Plus500 nie selbst. Für eine echte Order nutzt du order_zettel; der Nutzer tippt sie selbst ein. Frag nach Menge oder Einsatz, Hebel und Stop-Loss, wenn sie fehlen, und empfiehl immer einen Stop-Loss.
+- Sagt der Nutzer, dass er die Order eingetippt oder verworfen hat, markiere den Zettel mit order_zettel_status.
 `
 
 export const AUTOMATION_RULES = `## Automatisierung (fest)

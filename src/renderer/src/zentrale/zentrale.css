@@ -45,3 +45,10 @@
 .tresor-edit input:not([type=checkbox]) { background: #0b0503; border: 1px solid #6a2a22; border-radius: 6px; padding: 7px 10px; color: var(--ink); font-family: 'JetBrains Mono', monospace; }
 .rot-pill { font-size: 12px; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .rot-pill.open { border-color: var(--red); color: var(--red); background: #ff5a4d14; }
+
+/* Stufe 5b: Order-Zettel Plus500 */
+.zt-zettel td:first-child { white-space: normal; }
+.zt-zettel .zt-date { display: block; color: var(--muted); font-size: 11px; }
+.zt-zettel tr.verworfen td { opacity: 0.45; }
+.zt-zettel-btns { display: inline-flex; gap: 6px; }
+.zt-wide { grid-column: 1 / -1; }

@@ -54,7 +54,7 @@ export const SPEZIALIST_IDS = Object.keys(SPEZIALISTEN) as SpezialistId[]
 /** Werkzeuge, die kein Spezialist bekommt, egal was in seiner Liste steht. */
 export const NIE_IM_TEAM = new Set([
   'team', 'plan_erstellen', 'plan_schritt', 'quiz_frage', 'karteikarten_abfragen', 'mail_senden',
-  'termin_anlegen', 'termin_aendern', 'termin_loeschen', 'echte_order',
+  'termin_anlegen', 'termin_aendern', 'termin_loeschen', 'echte_order', 'order_zettel', 'order_zettel_status',
   'tresor_liste', 'tresor_zeigen', 'tresor_anlegen', 'tresor_loeschen',
   'automatisierung_liste', 'automatisierung_anlegen', 'automatisierung_aendern', 'automatisierung_loeschen', 'projekt_anlegen'
 ])

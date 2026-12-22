@@ -70,6 +70,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Karteikarten: Abstände des Leitner-Systems | `lernen/karteikarten.ts` (INTERVALS) |
 | Quiz- und Karteikarten-Werkzeuge, Quiz-Ergebnisse | `lernen/werkzeuge.ts`, `lernen/lernen.ts` |
 | Google-Anmeldung, Berechtigungen (Scopes), Abmelden | `google/verbindung.ts` (GOOGLE_SCOPES) |
+| Plus500-Order-Zettel: Berechnung, Text, Hebel-Grenze | `boerse/zettel.ts`, Werkzeuge in `boerse/werkzeuge.ts`, Anzeige in `zentrale/BoersePage.tsx` |
 | Mehrere Google-Konten: Standardkonto, Auswahl per Name, IDs `k2/…`, Namensvorschlag | `google/konten.ts` |
 | Import der Client-Datei (Download-Ordner, Papierkorb) | `google/clientdatei.ts`, Handler `google:importClientFile` in `main/index.ts`, `GoogleSection.tsx` (ClientDatei) |
 | Kontenliste in den Einstellungen | `einstellungen/GoogleSection.tsx` (KontoZeile) |

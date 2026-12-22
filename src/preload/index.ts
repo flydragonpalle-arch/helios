@@ -56,7 +56,10 @@ const api = {
     data: () => call<BoerseData>('boerse:data'),
     quotes: (symbols?: string[]) => call<Quote[]>('boerse:quotes', symbols),
     watch: (add: string[], remove: string[]) => call<BoerseData>('boerse:watch', add, remove),
-    resetMuster: () => call<BoerseData>('boerse:resetMuster')
+    resetMuster: () => call<BoerseData>('boerse:resetMuster'),
+    /** Stufe 5b: Order-Zettel als eingetippt oder verworfen markieren */
+    zettelStatus: (id: string, status: 'ausgefuehrt' | 'verworfen') => call<BoerseData>('boerse:zettelStatus', id, status),
+    openPlus500: () => call<void>('boerse:openPlus500')
   },
   auto: {
     list: () => call<RoutineInfo[]>('auto:list'),

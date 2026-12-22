@@ -4,6 +4,7 @@ import type { BoerseData, Quote } from '../../shared/types'
 import { list, num, str, ToolDenied, type ToolContext, type ToolDef } from '../werkzeuge/types'
 import { rotFreigabe, type RotDeps } from '../rot/freigabe'
 import type { Broker } from './broker'
+import { berechneZettel, zettelText } from './zettel'
 import { DepotError, type BoerseStore } from './depot'
 import { eur, QuoteError, signedPct, type QuoteSource } from './kurse'
 
@@ -13,6 +14,9 @@ export interface BoerseDeps {
   broker: () => Broker | null
   rot: RotDeps
   changed(d: BoerseData): void
+  /** Stufe 5b: öffnet Plus500 im Browser */
+  openPlus500?: () => Promise<void>
+  now?: () => Date
 }
 
 function strings(v: unknown): string[] {
@@ -120,11 +124,13 @@ export function boerseTools(d: BoerseDeps, opts: { auto: boolean }): ToolDef[] {
           lines.push(`- ${p.name} [${p.symbol}]: ${p.stueck} Stück · ${eur(wert)} · ${signedPct(((kurs - p.einstand) / p.einstand) * 100)} seit Kauf${note}`)
         }
         const broker = d.broker()
+        const offen = (d.store.data().zettel ?? []).filter((z) => z.status === 'offen')
         return [
           `Musterdepot (Spielgeld, Start ${eur(m.start)}): Gesamtwert ${eur(total)} · ${signedPct(((total - m.start) / m.start) * 100)} seit Start`,
           ...lines,
           `- Bargeld: ${eur(m.cash)}`,
-          broker ? `Echtes Depot: ${broker.name} verbunden.` : 'Echtes Depot: noch kein Broker verbunden.'
+          broker ? `Echtes Depot: ${broker.name} verbunden.` : 'Echtes Depot: Plus500, Orders über Order-Zettel (der Nutzer tippt sie selbst ein).',
+          ...(offen.length ? [`Offene Order-Zettel: ${offen.map((z) => `${z.id} ${z.aktion} ${z.menge} ${z.name}`).join('; ')}`] : [])
         ].join('\n')
       }
     },
@@ -209,7 +215,7 @@ export function boerseTools(d: BoerseDeps, opts: { auto: boolean }): ToolDef[] {
       label: (a) => `${a.aktion === 'verkauf' ? 'Verkauf' : 'Kauf'} ${a.stueck ?? '?'} ${a.wert ?? ''}`,
       async run(args, ctx: ToolContext) {
         const broker = d.broker()
-        if (!broker) throw new ToolDenied('Noch kein Broker verbunden. Das richtet der Nutzer am Ende ein; bis dahin geht nur das Musterdepot.', true)
+        if (!broker) throw new ToolDenied('Kein Broker mit Schnittstelle verbunden. Für Plus500 nimm order_zettel: Helios rechnet die Order durch, der Nutzer tippt sie selbst ein.', true)
         const aktion = args.aktion === 'verkauf' ? 'verkauf' : 'kauf'
         const stueck = num(args, 'stueck')!
         if (!Number.isInteger(stueck) || stueck <= 0) throw new Error('Stückzahl muss eine ganze Zahl größer 0 sein')
@@ -230,6 +236,94 @@ export function boerseTools(d: BoerseDeps, opts: { auto: boolean }): ToolDef[] {
         const r = await broker.order({ aktion, symbol: q.symbol, stueck, limit })
         ctx.log('confirm', `Echte Order gesendet (${broker.name}): ${aktion} ${stueck} ${q.name} · ${r.status}`)
         return `Order an ${broker.name} gesendet: ${aktion === 'kauf' ? 'Kauf' : 'Verkauf'} ${stueck} ${q.name}. Status: ${r.status} (Nr. ${r.id}).`
+      }
+    }
+  )
+  tools.push(
+    {
+      name: 'order_zettel',
+      short: 'zettel',
+      description:
+        'Bereitet eine echte Order für Plus500 (CFD) vor: rechnet Menge, Positionswert, Margin, Verlust beim Stop-Loss und Gewinn beim Take-Profit durch. Helios sendet NICHTS: der Nutzer sieht den Zettel, Helios öffnet Plus500, der Nutzer tippt die Order selbst ein. Nur wenn der Nutzer eine echte Plus500-Order möchte. Menge oder Einsatz (Euro) angeben.',
+      parameters: {
+        type: 'object',
+        properties: {
+          aktion: { ...AKTION, description: 'kauf = auf steigende Kurse, verkauf = auf fallende Kurse' },
+          wert: { type: 'string', description: 'Symbol oder Name' },
+          menge: { type: 'number', description: 'Einheiten' },
+          einsatz: { type: 'number', description: 'Sicherheitsleistung in Euro (statt menge)' },
+          hebel: { type: 'number', description: 'Hebel, z. B. 5 für 1:5 (Standard 1)' },
+          stop_loss: { type: 'number', description: 'Stop-Loss-Kurs in Euro' },
+          take_profit: { type: 'number', description: 'Take-Profit-Kurs in Euro' },
+          grund: { type: 'string', description: 'Kurz: warum diese Order (Worte des Nutzers)' }
+        },
+        required: ['aktion', 'wert']
+      },
+      label: (a) => `${a.aktion === 'verkauf' ? 'Verkauf' : 'Kauf'} ${a.menge ?? (a.einsatz ? `${a.einsatz} €` : '?')} ${a.wert ?? ''}`,
+      async run(args, ctx) {
+        const q = await d.quotes.resolve(str(args, 'wert'))
+        let z
+        try {
+          z = berechneZettel(q, {
+            aktion: args.aktion === 'verkauf' ? 'verkauf' : 'kauf',
+            menge: num(args, 'menge', false),
+            einsatz: num(args, 'einsatz', false),
+            hebel: num(args, 'hebel', false),
+            stopLoss: num(args, 'stop_loss', false),
+            takeProfit: num(args, 'take_profit', false),
+            grund: str(args, 'grund', false)
+          }, (d.now ?? (() => new Date()))())
+        } catch (e) {
+          if (e instanceof DepotError) throw new Error(e.message)
+          throw e
+        }
+        const choice = await ctx.choose({
+          tool: 'order_zettel',
+          title: `Order-Zettel Plus500: ${z.aktion === 'kauf' ? 'Kauf' : 'Verkauf'} ${z.menge} ${z.name}`,
+          detail: zettelText(z),
+          note: 'Helios sendet nichts. CFDs mit Hebel: Du kannst schnell viel verlieren. Information, keine Anlageberatung.',
+          choices: [
+            { key: 'j', label: 'merken + Plus500 öffnen', value: 'oeffnen' },
+            { key: 'm', label: 'nur merken', value: 'merken' },
+            { key: 'n', label: 'verwerfen', value: 'nein' }
+          ]
+        })
+        if (choice !== 'oeffnen' && choice !== 'merken') throw new ToolDenied('Der Nutzer hat den Zettel verworfen.')
+        await d.store.addZettel(z)
+        changed()
+        ctx.log('confirm', `Order-Zettel Plus500: ${z.aktion} ${z.menge} ${z.name} (nichts gesendet)`)
+        let opened = false
+        if (choice === 'oeffnen' && d.openPlus500) {
+          await d.openPlus500().then(() => (opened = true), () => undefined)
+        }
+        return `Order-Zettel ${z.id} gemerkt${opened ? ', Plus500 ist im Browser geöffnet' : ''}. Der Nutzer tippt die Order selbst ein. Wenn er sagt, dass sie drin ist (oder sie verwirft), markiere es mit order_zettel_status.`
+      }
+    },
+    {
+      name: 'order_zettel_status',
+      short: 'zettel',
+      description: 'Markiert einen Order-Zettel als in Plus500 ausgeführt oder als verworfen, wenn der Nutzer das sagt. Ohne id: der neueste offene Zettel.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          status: { type: 'string', enum: ['ausgefuehrt', 'verworfen'] },
+          kurs: { type: 'number', description: 'Tatsächlicher Kurs in Plus500, falls genannt' }
+        },
+        required: ['status']
+      },
+      label: (a) => `${String(a.id ?? 'neuester')} → ${String(a.status ?? '')}`,
+      async run(args, ctx) {
+        const status = args.status === 'verworfen' ? 'verworfen' : 'ausgefuehrt'
+        try {
+          const z = await d.store.setZettelStatus(str(args, 'id', false) || undefined, status, num(args, 'kurs', false))
+          changed()
+          ctx.log('info', `Order-Zettel ${z.id}: ${status === 'ausgefuehrt' ? 'in Plus500 ausgeführt' : 'verworfen'}`)
+          return `Zettel ${z.id} (${z.aktion} ${z.menge} ${z.name}) ist jetzt ${status === 'ausgefuehrt' ? 'ausgeführt' : 'verworfen'}.`
+        } catch (e) {
+          if (e instanceof DepotError) throw new Error(e.message)
+          throw e
+        }
       }
     }
   )

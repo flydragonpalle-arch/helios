@@ -9,7 +9,7 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Stufen: [docs/stufen/](docs/stufen/)
 - Vorschau: [docs/vorschau/](docs/vorschau/)
 
-## Stand: Stufe 5a (mehrere Google-Konten)
+## Stand: Stufe 5b (Plus500-Order-Zettel)
 
 - Kommandozentrale mit Avatar, Projekten, Verlauf, Aktivitätsprotokoll und Gedächtnis
 - Chat im Terminal-Stil mit [+] mehr Details und [++] vollständige Analyse
@@ -20,7 +20,7 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Projekte: Projektseite mit Ziel, Termin, Aufgaben und Notizen, alles in Obsidian
 - Lernmodus: Quiz, Karteikarten (Leitner), Lernpläne und Erklär-Modus
 - Google: Gmail, Kalender, Drive und YouTube über dein eigenes Google-Projekt. Lesen geht direkt; Mails zeigt Helios vorher komplett: [j] senden, [e] als Entwurf, [n] nein
-- Börse: Watchlist mit Kursen und Gründen, Musterdepot mit Spielgeld; echter Broker vorbereitet
+- Börse: Watchlist mit Kursen und Gründen, Musterdepot mit Spielgeld; für Plus500 rechnet Helios Order-Zettel durch (Margin, Stop-Loss, Risiko), du tippst sie selbst ein
 - Automatisierung: wiederkehrende Aufgaben (z. B. Morgenbriefing), solange Helios offen ist; nur Grünes
 - Stufe Rot: Masterpasswort für Tresor und echtes Geld, Code per E-Mail ab 500 €, Notfallschlüssel
 - Mehrere Google-Konten (Privat, Schule …): Helios liest in allen, du sagst im Chat, welches gemeint ist; Antworten gehen vom richtigen Konto

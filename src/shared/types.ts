@@ -427,6 +427,36 @@ export interface BoerseData {
   marktlage: { zeit: string; punkte: { titel: string; text: string }[]; quellen: string[] } | null
   /** Name des verbundenen Brokers oder null */
   broker: string | null
+  /** Stufe 5b: vorbereitete Orders für Plus500 (Helios sendet nichts, der Nutzer tippt sie selbst ein) */
+  zettel?: OrderZettel[]
+}
+
+/** Ein Order-Zettel für Plus500 (CFD). Kurse und Beträge in Euro. */
+export interface OrderZettel {
+  id: string
+  zeit: string
+  aktion: 'kauf' | 'verkauf'
+  symbol: string
+  name: string
+  /** Einheiten (Plus500 „Menge“) */
+  menge: number
+  /** Kurs beim Erstellen (verzögert) */
+  kurs: number
+  hebel: number
+  stopLoss: number | null
+  takeProfit: number | null
+  /** Positionswert = Menge × Kurs */
+  positionswert: number
+  /** Nötige Sicherheitsleistung = Positionswert / Hebel */
+  margin: number
+  /** Verlust, wenn der Stop-Loss greift */
+  risiko: number | null
+  /** Gewinn, wenn Take-Profit erreicht wird */
+  chance: number | null
+  grund: string
+  status: 'offen' | 'ausgefuehrt' | 'verworfen'
+  /** Tatsächlicher Kurs beim Eintippen, falls genannt */
+  ausgefuehrtZu?: number
 }
 
 export interface Routine {

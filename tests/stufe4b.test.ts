@@ -1,3 +1,4 @@
+import { NIE_IM_TEAM } from '../src/main/team/spezialisten'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -268,6 +269,47 @@ describe('Börse', () => {
     expect(store.markdown()).toContain('Verkauf 10 NVDA Inc.')
   })
 
+  it('Stufe 5b: Order-Zettel Plus500 rechnet durch, öffnet Plus500 und sendet nichts', async () => {
+    const { store, runner, seen, deps } = await boerseSetup('oeffnen')
+    let opened = 0
+    ;(deps as { openPlus500?: () => Promise<void> }).openPlus500 = async () => { opened++ }
+    const r = await runner.call('order_zettel', { aktion: 'kauf', wert: 'NVDA', menge: 10, hebel: 5, stop_loss: 120, take_profit: 160, grund: 'Test' })
+    expect(r.isError).toBeFalsy()
+    expect(seen[0].detail).toContain('Menge:        10 Einheiten')
+    expect(seen[0].detail).toContain('Hebel:        1:5')
+    expect(seen[0].detail).toMatch(/Stop-Loss:\s+120,00 €\s+→ Verlust ca\. 150,00 €/)
+    expect(seen[0].detail).toMatch(/Positionswert: 1\.350(,00)? € · Sicherheitsleistung \(Margin\) ca\. 270(,00)? € · Chance\/Risiko 1,7 : 1/)
+    expect(seen[0].note).toMatch(/sendet nichts/)
+    expect(opened).toBe(1)
+    const z = store.data().zettel![0]
+    expect(z).toMatchObject({ status: 'offen', menge: 10, margin: 270, risiko: 150, chance: 250 })
+    expect(store.data().muster.cash).toBe(10000)
+    expect(store.markdown()).toContain('## Order-Zettel Plus500')
+    expect((await runner.call('order_zettel_status', { status: 'ausgefuehrt', kurs: 136 })).text).toContain('ausgeführt')
+    expect(store.data().zettel![0]).toMatchObject({ status: 'ausgefuehrt', ausgefuehrtZu: 136 })
+  })
+
+  it('Stufe 5b: Order-Zettel prüft Stop-Loss, Einsatz und Hebel; [n] merkt nichts', async () => {
+    const { store, runner } = await boerseSetup('merken')
+    expect((await runner.call('order_zettel', { aktion: 'kauf', wert: 'NVDA', menge: 1, stop_loss: 140 })).text).toMatch(/falschen Seite/)
+    expect((await runner.call('order_zettel', { aktion: 'verkauf', wert: 'NVDA', menge: 1, stop_loss: 130 })).text).toMatch(/falschen Seite/)
+    expect((await runner.call('order_zettel', { aktion: 'kauf', wert: 'NVDA', menge: 1, hebel: 1000 })).text).toMatch(/Hebel/)
+    expect((await runner.call('order_zettel', { aktion: 'kauf', wert: 'NVDA' })).text).toMatch(/Menge oder Einsatz/)
+    await runner.call('order_zettel', { aktion: 'kauf', wert: 'NVDA', einsatz: 270, hebel: 5 })
+    expect(store.data().zettel![0]).toMatchObject({ menge: 10, margin: 270, stopLoss: null })
+    const no = await boerseSetup(null)
+    const before = (no.store.data().zettel ?? []).length
+    expect((await no.runner.call('order_zettel', { aktion: 'kauf', wert: 'NVDA', menge: 1 })).isError).toBe(true)
+    expect((no.store.data().zettel ?? []).length).toBe(before)
+  })
+
+  it('Stufe 5b: Zettel nie in Automatisierungen oder im Team; echte_order verweist darauf', async () => {
+    const { deps, runner } = await boerseSetup()
+    expect(boerseTools(deps, { auto: true }).map((t) => t.name)).not.toContain('order_zettel')
+    expect(NIE_IM_TEAM.has('order_zettel')).toBe(true)
+    expect((await runner.call('echte_order', { aktion: 'kauf', wert: 'NVDA', stueck: 1 })).text).toMatch(/order_zettel/)
+  })
+
   it('Musterdepot: [n] ändert nichts', async () => {
     const { store, runner } = await boerseSetup(null)
     expect((await runner.call('musterdepot_order', { aktion: 'kauf', wert: 'NVDA', stueck: 1 })).isError).toBe(true)
@@ -275,7 +317,7 @@ describe('Börse', () => {
   })
 
   it('echte Order: ohne Broker gesperrt; mit Broker ab 500 € Passwort + Code', async () => {
-    expect((await (await boerseSetup()).runner.call('echte_order', { aktion: 'kauf', wert: 'NVDA', stueck: 8 })).text).toMatch(/kein Broker/)
+    expect((await (await boerseSetup()).runner.call('echte_order', { aktion: 'kauf', wert: 'NVDA', stueck: 8 })).text).toMatch(/kein Broker/i)
     const orders: unknown[] = []
     const broker: Broker = { name: 'Testbroker', konto: async () => ({ depot: '…4471', cashEur: 5000 }), order: async (o) => (orders.push(o), { id: 'o1', status: 'angenommen' }) }
     const { runner, seen, answers, mails } = await boerseSetup('ja', broker)

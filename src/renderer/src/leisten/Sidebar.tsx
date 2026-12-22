@@ -42,7 +42,7 @@ const TOOLS: [string, 'gruen' | 'gelb' | 'rot', string?][] = [
 const ZENTRALE_TOOLS: [string, 'gruen' | 'gelb' | 'rot', string][] = [
   ['Kurse & Watchlist', 'gruen', 'verzögerte Kurse, keine Anlageberatung'], ['Musterdepot', 'gelb', 'Spielgeld, kaufen/verkaufen mit [j]'],
   ['Automatisierung', 'gelb', 'anlegen, ändern, löschen mit [j]; läuft nur, wenn Helios offen ist'],
-  ['Tresor', 'rot', 'Masterpasswort; die KI sieht nur Namen'], ['Echte Order', 'rot', 'Masterpasswort (5 Min.), ab 500 € plus E-Mail-Code']
+  ['Tresor', 'rot', 'Masterpasswort; die KI sieht nur Namen'], ['Order-Zettel Plus500', 'gelb', 'Helios rechnet die Order durch und öffnet Plus500; du tippst sie selbst ein. Helios sendet nie eine Order.']
 ]
 
 /** Ab Stufe 4a, nur wenn Google verbunden ist. */

@@ -2,7 +2,7 @@
 // eine lesbare Übersicht wird nach Obsidian gespiegelt (Agent/Börse/Übersicht.md).
 
 import { promises as fs } from 'node:fs'
-import type { BoerseData, DepotOrder, Quote } from '../../shared/types'
+import type { BoerseData, DepotOrder, OrderZettel, Quote } from '../../shared/types'
 import { eur, signedPct } from './kurse'
 
 export const START_KAPITAL = 10_000
@@ -13,7 +13,8 @@ const EMPTY = (): BoerseData => ({
   watchlist: [],
   muster: { start: START_KAPITAL, cash: START_KAPITAL, positions: [], orders: [] },
   marktlage: null,
-  broker: null
+  broker: null,
+  zettel: []
 })
 
 export class BoerseStore {
@@ -77,6 +78,23 @@ export class BoerseStore {
     return order
   }
 
+  /** Stufe 5b: Order-Zettel für Plus500 merken (neueste zuerst, höchstens 50). */
+  async addZettel(z: OrderZettel): Promise<void> {
+    this.d.zettel = [z, ...(this.d.zettel ?? [])].slice(0, 50)
+    await this.save()
+  }
+
+  /** Zettel als ausgeführt oder verworfen markieren; ohne id der neueste offene. */
+  async setZettelStatus(id: string | undefined, status: 'ausgefuehrt' | 'verworfen', kurs?: number): Promise<OrderZettel> {
+    const list = this.d.zettel ?? []
+    const z = id ? list.find((x) => x.id === id) : list.find((x) => x.status === 'offen')
+    if (!z) throw new DepotError(id ? `Kein Order-Zettel ${id}` : 'Kein offener Order-Zettel')
+    z.status = status
+    if (status === 'ausgefuehrt' && kurs !== undefined && kurs > 0) z.ausgefuehrtZu = kurs
+    await this.save()
+    return structuredClone(z)
+  }
+
   async resetMuster(): Promise<void> {
     this.d.muster = EMPTY().muster
     await this.save()
@@ -105,6 +123,12 @@ export class BoerseStore {
       '', '### Letzte Orders', '',
       ...(d.muster.orders.length ? d.muster.orders.slice(0, 15).map((o) => `- ${o.zeit.slice(0, 10)} ${o.aktion === 'kauf' ? 'Kauf' : 'Verkauf'} ${o.stueck} ${o.name} zu ${eur(o.kurs)}`) : ['- (noch keine)'])
     ]
+    const zettel = d.zettel ?? []
+    if (zettel.length) {
+      const st = { offen: 'offen', ausgefuehrt: 'ausgeführt', verworfen: 'verworfen' } as const
+      lines.push('', '## Order-Zettel Plus500', '', '> Von Helios vorbereitet, von dir selbst in Plus500 eingetippt. CFDs mit Hebel: hohes Verlustrisiko.', '',
+        ...zettel.slice(0, 20).map((z) => `- ${z.zeit.slice(0, 10)} · ${st[z.status]} · ${z.aktion === 'kauf' ? 'Kauf' : 'Verkauf'} ${z.menge} ${z.name} zu ca. ${eur(z.kurs)} · Hebel 1:${z.hebel}${z.stopLoss !== null ? ` · SL ${eur(z.stopLoss)}` : ''}${z.takeProfit !== null ? ` · TP ${eur(z.takeProfit)}` : ''}${z.ausgefuehrtZu ? ` · eingetippt zu ${eur(z.ausgefuehrtZu)}` : ''}`))
+    }
     if (d.marktlage) {
       lines.push('', `## Marktlage (${d.marktlage.zeit.slice(0, 10)})`, '', ...d.marktlage.punkte.map((p) => `- **${p.titel}:** ${p.text}`))
       if (d.marktlage.quellen.length) lines.push('', 'Quellen:', ...d.marktlage.quellen.map((q) => `- ${q}`))
