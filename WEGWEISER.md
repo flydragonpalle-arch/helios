@@ -71,6 +71,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Quiz- und Karteikarten-Werkzeuge, Quiz-Ergebnisse | `lernen/werkzeuge.ts`, `lernen/lernen.ts` |
 | Google-Anmeldung, Berechtigungen (Scopes), Abmelden | `google/verbindung.ts` (GOOGLE_SCOPES) |
 | Mehrere Google-Konten: Standardkonto, Auswahl per Name, IDs `k2/…`, Namensvorschlag | `google/konten.ts` |
+| Import der Client-Datei (Download-Ordner, Papierkorb) | `google/clientdatei.ts`, Handler `google:importClientFile` in `main/index.ts`, `GoogleSection.tsx` (ClientDatei) |
 | Kontenliste in den Einstellungen | `einstellungen/GoogleSection.tsx` (KontoZeile) |
 | Google-Fehlermeldungen („API nicht aktiviert“ …) | `google/api.ts` (explain) |
 | Mails suchen, lesen, senden | `google/gmail.ts` |

@@ -25,6 +25,10 @@ const api = {
   google: {
     status: () => call<GoogleStatus>('google:status'),
     setClient: (id: string, secret: string) => call<GoogleStatus>('google:setClient', id, secret),
+    /** Neueste client_secret_….json im Download-Ordner (nur Name und Datum) */
+    findClientFile: () => call<{ name: string; modified: string } | null>('google:findClientFile'),
+    /** Liest die gefundene oder eine gewählte Client-Datei ein; trash = danach in den Papierkorb */
+    importClientFile: (source: 'gefunden' | 'waehlen', trash: boolean) => call<GoogleStatus>('google:importClientFile', source, trash),
     connect: () => call<GoogleStatus>('google:connect'),
     cancel: () => call<void>('google:cancel'),
     /** Trennt ein Konto (Kennung, z. B. k2) */

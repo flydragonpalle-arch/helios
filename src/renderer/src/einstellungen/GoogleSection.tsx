@@ -29,6 +29,7 @@ export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settin
   const [editing, setEditing] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [guide, setGuide] = useState(false)
+  const [manual, setManual] = useState(false)
   const [err, setErr] = useState('')
 
   const apply = async (s: GoogleStatus) => {
@@ -119,9 +120,12 @@ export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settin
               <li>Vier Schnittstellen aktivieren, jeweils „Aktivieren“ klicken: <Link to="gmail">Gmail API</Link> <Link to="kalender">Google Calendar API</Link> <Link to="drive">Google Drive API</Link> <Link to="youtube">YouTube Data API v3</Link></li>
               <li><Link to="auth">Google Auth Platform</Link> „Jetzt starten“: App-Name <b>Helios</b>, deine Gmail-Adresse als Support- und Kontaktadresse, Zielgruppe <b>Extern</b>, zustimmen, „Erstellen“.</li>
               <li><Link to="zielgruppe">Zielgruppe</Link> Empfohlen: „App veröffentlichen“ (Status <b>In Produktion</b>). Dann brauchst du keine Testnutzer und die Verbindung läuft nicht ab. Bleibt es bei „Testen“: jede Adresse, die du verbinden willst, unter „Testnutzer“ eintragen; die Verbindung läuft dann alle 7 Tage ab.</li>
-              <li><Link to="clients">Clients</Link> „Client erstellen“, Anwendungstyp <b>Desktop-App</b>, Name Helios, „Erstellen“. Client-ID und Clientschlüssel unten einfügen.</li>
+              <li><Link to="clients">Clients</Link> „Client erstellen“, Anwendungstyp <b>Desktop-App</b>, Name Helios, „Erstellen“. Im Fenster danach <b>„JSON herunterladen“</b>: Helios findet die Datei im Download-Ordner. Oder Client-ID und Clientschlüssel unten von Hand einfügen.</li>
             </ol>
           )}
+          <ClientDatei run={run} onDone={() => setEditing(false)} />
+          <button type="button" className="link-btn" onClick={() => setManual((m) => !m)}>{manual ? '▾' : '▸'} oder von Hand eintragen</button>
+          {manual && (
           <form className="google-form" onSubmit={(e) => { e.preventDefault(); void saveClient() }}>
             <label>
               Client-ID
@@ -134,9 +138,10 @@ export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settin
             {editing && st.accounts.length > 0 && <div className="muted small">Ein anderer Client trennt alle verbundenen Konten. Danach verbindest du sie neu.</div>}
             <div className="row">
               <button type="submit" className="btn-primary" disabled={!id.trim() || !secret.trim()}>Sicher speichern</button>
-              {editing && <button type="button" className="ghost" onClick={() => setEditing(false)}>zurück</button>}
             </div>
           </form>
+          )}
+          {editing && <button type="button" className="ghost" onClick={() => setEditing(false)}>zurück</button>}
         </>
       )}
       {err && <div className="err-line">{err}</div>}
@@ -189,6 +194,47 @@ function KontoZeile({ a, single, run }: { a: GoogleAccountStatus; single: boolea
           <button type="button" className="ghost" onClick={() => setAsk(true)}>Trennen</button>
         )}
       </span>
+    </div>
+  )
+}
+
+/** Client-Datei aus dem Download-Ordner übernehmen. Sucht neu, sobald Helios wieder im Vordergrund ist. */
+function ClientDatei({ run, onDone }: { run: (fn: () => Promise<GoogleStatus>) => Promise<boolean>; onDone: () => void }) {
+  const [found, setFound] = useState<{ name: string; modified: string } | null | undefined>(undefined)
+  const [trash, setTrash] = useState(true)
+  const search = () => void helios().google.findClientFile().then(setFound, () => setFound(null))
+  useEffect(() => {
+    search()
+    window.addEventListener('focus', search)
+    return () => window.removeEventListener('focus', search)
+  }, [])
+  const take = async (source: 'gefunden' | 'waehlen') => {
+    if (await run(() => helios().google.importClientFile(source, trash))) onDone()
+    search()
+  }
+  if (found === undefined) return null
+  const when = found ? new Date(found.modified).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
+  return (
+    <div className="client-datei">
+      {found ? (
+        <>
+          <div className="ok-line">✓ Client-Datei im Download-Ordner gefunden</div>
+          <div className="client-datei-name mono" title={found.name}>{found.name} · {when}</div>
+          <label className="check">
+            <input type="checkbox" checked={trash} onChange={(e) => setTrash(e.target.checked)} />
+            danach in den Papierkorb (empfohlen: der Schlüssel steht darin offen)
+          </label>
+          <div className="row">
+            <button type="button" className="btn-primary" onClick={() => void take('gefunden')}>Datei übernehmen</button>
+            <button type="button" className="ghost" onClick={() => void take('waehlen')}>andere Datei wählen …</button>
+          </div>
+        </>
+      ) : (
+        <div className="row">
+          <span className="muted small">Noch keine Client-Datei im Download-Ordner. Nach „JSON herunterladen“ erscheint sie hier von selbst.</span>
+          <button type="button" className="ghost" onClick={() => void take('waehlen')}>Datei wählen …</button>
+        </div>
+      )}
     </div>
   )
 }

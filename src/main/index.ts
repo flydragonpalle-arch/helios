@@ -15,6 +15,7 @@ import { ChatStore, SettingsStore } from './speicher/store'
 import { detectVaults, VaultService } from './obsidian/vault'
 import { HeliosMcpServer } from './werkzeuge/mcpServer'
 import { GoogleAccounts, GoogleAuth, GoogleError, localTimeZone } from './google'
+import { findClientFile, readClientFile, type ClientFile } from './google/clientdatei'
 import { b64url, buildMime } from './google/gmail'
 import { EmailCode, RevealBox, RotStore, RotError, type Keychain } from './rot'
 import { BoerseStore, QuoteSource } from './boerse'
@@ -223,6 +224,39 @@ async function boot(): Promise<void> {
     await google.setClient(String(id ?? ''), String(secret ?? ''))
     core.log('info', 'Google: Client-ID und Clientschlüssel sicher im Schlüsselbund gespeichert')
     if (hadAccounts && !google.status().length) core.log('warn', 'Google: neuer Client, alle Konten wurden getrennt. Bitte neu verbinden.')
+    return googleStatus()
+  })
+  // Client-Datei aus der Google Console: Pfad bleibt hier, der Schlüssel geht nie an die Oberfläche
+  let clientFile: ClientFile | null = null
+  handle('google:findClientFile', async () => {
+    clientFile = await findClientFile(app.getPath('downloads'))
+    return clientFile ? { name: clientFile.name, modified: clientFile.modified } : null
+  })
+  handle('google:importClientFile', async (source: unknown, trash: unknown) => {
+    let file = source === 'gefunden' ? clientFile?.file : undefined
+    if (source === 'waehlen') {
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Google-Client-Datei wählen',
+        defaultPath: app.getPath('downloads'),
+        filters: [{ name: 'Google-Client-Datei', extensions: ['json'] }],
+        properties: ['openFile']
+      })
+      if (r.canceled || !r.filePaths[0]) return googleStatus()
+      file = r.filePaths[0]
+    }
+    if (!file) throw new GoogleError('Keine Client-Datei gefunden.')
+    const c = await readClientFile(file)
+    const hadAccounts = google.status().length > 0
+    await google.setClient(c.id, c.secret)
+    core.log('info', `Google: Client aus ${path.basename(file)} sicher im Schlüsselbund gespeichert`)
+    if (hadAccounts && !google.status().length) core.log('warn', 'Google: neuer Client, alle Konten wurden getrennt. Bitte neu verbinden.')
+    if (trash === true) {
+      await shell.trashItem(file).then(
+        () => core.log('info', 'Google: Client-Datei in den Papierkorb gelegt'),
+        () => core.log('warn', `Google: ${path.basename(file!)} konnte nicht in den Papierkorb, bitte selbst löschen`)
+      )
+    }
+    clientFile = null
     return googleStatus()
   })
   handle('google:connect', async () => {

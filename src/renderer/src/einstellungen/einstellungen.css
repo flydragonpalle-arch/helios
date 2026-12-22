@@ -38,6 +38,8 @@
 .guide .link-btn { margin-right: 8px; }
 .google-form { display: flex; flex-direction: column; gap: 10px; }
 .google-form input { min-height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg2); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }
+.client-datei { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.client-datei-name { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .konten { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .konto { display: grid; grid-template-columns: 16px 130px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .konto:last-child { border-bottom: 0; }
