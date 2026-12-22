@@ -2,9 +2,9 @@
 
 import type { ToolDef } from '../werkzeuge'
 import { str, ToolDenied } from '../werkzeuge/types'
-import type { GoogleApi } from './api'
+import type { GoogleAccounts } from './konten'
 import { addDays, addMinutes, DATE_ONLY, formatEventTime, toGoogleTime, zonedToRfc3339 } from './zeit'
-import { parseAddresses } from './gmail'
+import { KONTO_LESEN, KONTO_SCHREIBEN, parseAddresses } from './gmail'
 
 const BASE = 'https://www.googleapis.com/calendar/v3'
 
@@ -13,7 +13,7 @@ interface CalEvent { id: string; summary?: string; location?: string; descriptio
 interface CalListEntry { id: string; summary?: string; summaryOverride?: string; primary?: boolean; selected?: boolean; accessRole?: string }
 
 export interface CalendarEnv {
-  api: GoogleApi
+  g: GoogleAccounts
   tz: string
   /** Heute als JJJJ-MM-TT (lokal) */
   today(): string
@@ -47,7 +47,7 @@ export function eventTimes(startRaw: string, endRaw: string, tz: string): { star
 }
 
 export function calendarTools(env: CalendarEnv): ToolDef[] {
-  const { api, tz } = env
+  const { g, tz } = env
   return [
     {
       name: 'termine_anzeigen',
@@ -58,7 +58,8 @@ export function calendarTools(env: CalendarEnv): ToolDef[] {
         properties: {
           von: { type: 'string', description: 'Erster Tag, JJJJ-MM-TT (Standard heute)' },
           bis: { type: 'string', description: 'Letzter Tag, JJJJ-MM-TT (Standard heute + 7)' },
-          suche: { type: 'string', description: 'Nur Termine mit diesem Wort' }
+          suche: { type: 'string', description: 'Nur Termine mit diesem Wort' },
+          konto: KONTO_LESEN
         },
         required: []
       },
@@ -68,31 +69,35 @@ export function calendarTools(env: CalendarEnv): ToolDef[] {
         const bis = str(args, 'bis', false).trim() || addDays(von, 7)
         if (!DATE_ONLY.test(von) || !DATE_ONLY.test(bis)) throw new Error('von und bis bitte als JJJJ-MM-TT')
         if (bis < von) throw new Error('bis liegt vor von')
-        const list = await api.request<{ items?: CalListEntry[] }>(`${BASE}/users/me/calendarList`, { query: { minAccessRole: 'reader' }, signal: ctx.signal })
-        const cals = (list.items ?? []).filter((c) => c.selected !== false || c.primary).slice(0, 12)
         const timeMin = zonedToRfc3339(`${von}T00:00`, tz)
         const timeMax = zonedToRfc3339(`${addDays(bis, 1)}T00:00`, tz)
         const q = str(args, 'suche', false).trim() || undefined
-        const all: { e: CalEvent; cal: CalListEntry; sort: string }[] = []
-        await Promise.all(
-          cals.map(async (cal) => {
-            const r = await api.request<{ items?: CalEvent[] }>(`${BASE}/calendars/${encodeURIComponent(cal.id)}/events`, {
-              query: { timeMin, timeMax, singleEvents: true, orderBy: 'startTime', maxResults: 100, q },
-              signal: ctx.signal
+        const all: { e: CalEvent; cal: CalListEntry; acc: string; id: string; sort: string }[] = []
+        const results = await g.each(g.scope(str(args, 'konto', false)), async (acc, api) => {
+          const list = await api.request<{ items?: CalListEntry[] }>(`${BASE}/users/me/calendarList`, { query: { minAccessRole: 'reader' }, signal: ctx.signal })
+          const cals = (list.items ?? []).filter((c) => c.selected !== false || c.primary).slice(0, 12)
+          await Promise.all(
+            cals.map(async (cal) => {
+              const r = await api.request<{ items?: CalEvent[] }>(`${BASE}/calendars/${encodeURIComponent(cal.id)}/events`, {
+                query: { timeMin, timeMax, singleEvents: true, orderBy: 'startTime', maxResults: 100, q },
+                signal: ctx.signal
+              })
+              for (const e of r.items ?? []) {
+                if (e.status === 'cancelled') continue
+                all.push({ e, cal, acc: acc.name, id: g.tag(acc, e.id), sort: e.start.dateTime ? new Date(e.start.dateTime).toISOString() : `${e.start.date}T00:00` })
+              }
             })
-            for (const e of r.items ?? []) {
-              if (e.status === 'cancelled') continue
-              all.push({ e, cal, sort: e.start.dateTime ? new Date(e.start.dateTime).toISOString() : `${e.start.date}T00:00` })
-            }
-          })
-        )
-        all.sort((a, b) => a.sort.localeCompare(b.sort))
-        if (!all.length) return `Keine Termine von ${von} bis ${bis}${q ? ` mit „${q}“` : ''}.`
-        const lines = all.slice(0, 80).map(({ e, cal }) => {
-          const name = cal.summaryOverride || cal.summary || cal.id
-          return `- ${formatEventTime(e.start, e.end, tz)} · ${e.summary || '(ohne Titel)'}${e.location ? ` · ${e.location}` : ''} · Kalender: ${cal.primary ? 'Hauptkalender' : name} · [${e.id}${cal.primary ? '' : ` | ${cal.id}`}]`
+          )
         })
-        return `Termine ${von} bis ${bis} (Zeitzone ${tz}):\n${lines.join('\n')}${all.length > 80 ? `\n… und ${all.length - 80} weitere` : ''}\n\nZum Ändern oder Löschen: id und (falls angegeben) kalender aus den eckigen Klammern.`
+        const errors = results.filter((r) => r.error).map((r) => `Konto ${g.label(r.account)}: ${r.error}`)
+        const multi = results.length > 1
+        all.sort((a, b) => a.sort.localeCompare(b.sort))
+        if (!all.length) return [`Keine Termine von ${von} bis ${bis}${q ? ` mit „${q}“` : ''}.`, ...errors].join('\n')
+        const lines = all.slice(0, 80).map(({ e, cal, acc, id }) => {
+          const name = cal.summaryOverride || cal.summary || cal.id
+          return `- ${formatEventTime(e.start, e.end, tz)} · ${e.summary || '(ohne Titel)'}${e.location ? ` · ${e.location}` : ''} · ${multi ? `${acc}, ` : ''}Kalender: ${cal.primary ? 'Hauptkalender' : name} · [${id}${cal.primary ? '' : ` | ${cal.id}`}]`
+        })
+        return `Termine ${von} bis ${bis} (Zeitzone ${tz}${multi ? `, ${results.length} Konten` : ''}):\n${lines.join('\n')}${all.length > 80 ? `\n… und ${all.length - 80} weitere` : ''}${errors.length ? `\n\n${errors.join('\n')}` : ''}\n\nZum Ändern oder Löschen: id und (falls angegeben) kalender aus den eckigen Klammern.`
       }
     },
     {
@@ -108,7 +113,8 @@ export function calendarTools(env: CalendarEnv): ToolDef[] {
           ort: { type: 'string', description: 'Ort oder Adresse' },
           beschreibung: { type: 'string', description: 'Notiz zum Termin' },
           gaeste: { type: 'string', description: 'Mailadressen, mit Komma getrennt' },
-          kalender: { type: 'string', description: 'ID eines anderen Kalenders' }
+          kalender: { type: 'string', description: 'ID eines anderen Kalenders' },
+          konto: KONTO_SCHREIBEN
         },
         required: ['titel', 'start']
       },
@@ -124,11 +130,14 @@ export function calendarTools(env: CalendarEnv): ToolDef[] {
           end,
           ...(guests.length ? { attendees: guests.map((email) => ({ email })) } : {})
         }
+        const account = g.pick(str(args, 'konto', false))
+        const api = g.api(account)
+        const where = `${g.multi() ? `Konto: ${g.label(account)} · ` : ''}Kalender: ${calId(args) === 'primary' ? 'Hauptkalender' : calId(args)}`
         const ok = await ctx.confirm({
           tool: 'kalender',
           title: 'Termin anlegen?',
           detail: describe({ ...body, attendees: body.attendees }, tz),
-          note: guests.length ? `Google schickt Einladungen an: ${guests.join(', ')}` : `Kalender: ${calId(args) === 'primary' ? 'Hauptkalender' : calId(args)}`
+          note: guests.length ? `${where} · Google schickt Einladungen an: ${guests.join(', ')}` : where
         })
         if (!ok) throw new ToolDenied('Der Nutzer möchte den Termin nicht anlegen.')
         const e = await api.request<CalEvent>(`${BASE}/calendars/${encodeURIComponent(calId(args))}/events`, {
@@ -138,7 +147,7 @@ export function calendarTools(env: CalendarEnv): ToolDef[] {
           signal: ctx.signal
         })
         ctx.log('confirm', `Termin angelegt: ${body.summary}`)
-        return `Angelegt: ${formatEventTime(e.start, e.end, tz)} · ${e.summary} [${e.id}]`
+        return `Angelegt${g.multi() ? ` in ${account.name}` : ''}: ${formatEventTime(e.start, e.end, tz)} · ${e.summary} [${g.tag(account, e.id)}]`
       }
     },
     {
@@ -148,8 +157,9 @@ export function calendarTools(env: CalendarEnv): ToolDef[] {
       parameters: {
         type: 'object',
         properties: {
-          id: { type: 'string', description: 'ID des Termins' },
+          id: { type: 'string', description: 'ID des Termins (genau wie in termine_anzeigen)' },
           kalender: { type: 'string', description: 'Kalender-ID, falls nicht Hauptkalender' },
+          konto: KONTO_SCHREIBEN,
           titel: { type: 'string', description: 'Neuer Titel' },
           start: { type: 'string', description: 'Neuer Beginn (wie bei termin_anlegen)' },
           ende: { type: 'string', description: 'Neues Ende' },
@@ -160,7 +170,9 @@ export function calendarTools(env: CalendarEnv): ToolDef[] {
       },
       label: (a) => `Termin ${String(a.titel ?? a.id ?? '')}`,
       async run(args, ctx) {
-        const url = `${BASE}/calendars/${encodeURIComponent(calId(args))}/events/${encodeURIComponent(str(args, 'id'))}`
+        const { account, id } = g.split(str(args, 'id'), str(args, 'konto', false))
+        const api = g.api(account)
+        const url = `${BASE}/calendars/${encodeURIComponent(calId(args))}/events/${encodeURIComponent(id)}`
         const old = await api.request<CalEvent>(url, { signal: ctx.signal })
         const patch: Partial<CalEvent> = {}
         if (str(args, 'titel', false)) patch.summary = str(args, 'titel').slice(0, 300)
@@ -197,12 +209,14 @@ export function calendarTools(env: CalendarEnv): ToolDef[] {
       description: 'Löscht einen Termin. ID aus termine_anzeigen. Der Nutzer bestätigt vorher.',
       parameters: {
         type: 'object',
-        properties: { id: { type: 'string', description: 'ID des Termins' }, kalender: { type: 'string', description: 'Kalender-ID, falls nicht Hauptkalender' } },
+        properties: { id: { type: 'string', description: 'ID des Termins (genau wie in termine_anzeigen)' }, kalender: { type: 'string', description: 'Kalender-ID, falls nicht Hauptkalender' }, konto: KONTO_SCHREIBEN },
         required: ['id']
       },
       label: (a) => `Termin ${String(a.id ?? '')}`,
       async run(args, ctx) {
-        const url = `${BASE}/calendars/${encodeURIComponent(calId(args))}/events/${encodeURIComponent(str(args, 'id'))}`
+        const { account, id } = g.split(str(args, 'id'), str(args, 'konto', false))
+        const api = g.api(account)
+        const url = `${BASE}/calendars/${encodeURIComponent(calId(args))}/events/${encodeURIComponent(id)}`
         const old = await api.request<CalEvent>(url, { signal: ctx.signal })
         const ok = await ctx.confirm({
           tool: 'kalender',

@@ -9,7 +9,7 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Stufen: [docs/stufen/](docs/stufen/)
 - Vorschau: [docs/vorschau/](docs/vorschau/)
 
-## Stand: Stufe 5 (Team)
+## Stand: Stufe 5a (mehrere Google-Konten)
 
 - Kommandozentrale mit Avatar, Projekten, Verlauf, Aktivitätsprotokoll und Gedächtnis
 - Chat im Terminal-Stil mit [+] mehr Details und [++] vollständige Analyse
@@ -23,6 +23,7 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Börse: Watchlist mit Kursen und Gründen, Musterdepot mit Spielgeld; echter Broker vorbereitet
 - Automatisierung: wiederkehrende Aufgaben (z. B. Morgenbriefing), solange Helios offen ist; nur Grünes
 - Stufe Rot: Masterpasswort für Tresor und echtes Geld, Code per E-Mail ab 500 €, Notfallschlüssel
+- Mehrere Google-Konten (Privat, Schule …): Helios liest in allen, du sagst im Chat, welches gemeint ist; Antworten gehen vom richtigen Konto
 - Team: Helios verteilt große Aufgaben an Spezialisten (Recherche, Code, Finanzen, Lernen + Schreiben), live sichtbar im Chat
 - Was du noch selbst einrichten musst: [docs/ZUM-SCHLUSS.md](docs/ZUM-SCHLUSS.md)
 

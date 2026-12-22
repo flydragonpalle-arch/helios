@@ -32,8 +32,12 @@ export interface Settings {
     sendMemory: boolean
   }
   google: {
-    /** Mit welchem Google-Konto Helios verbunden ist (nur zur Anzeige) */
+    /** Adresse des Standardkontos (nur zur Anzeige und für den E-Mail-Code) */
     email: string | null
+    /** Stufe 5a: verbundene Google-Konten (Zugänge liegen im Schlüsselbund) */
+    accounts?: GoogleAccount[]
+    /** Standardkonto für Neues (Mail, Termin, Drive) */
+    defaultId?: string | null
   }
   projects: Project[]
   activeProjectId: string
@@ -297,9 +301,26 @@ export interface GoogleStatus {
   /** Client-ID und Clientschlüssel eingetragen */
   configured: boolean
   connected: boolean
+  /** Adresse des Standardkontos */
   email: string | null
   /** Rechte, die bei der Anmeldung nicht erteilt wurden */
   missing: string[]
+  /** Alle Konten mit Status */
+  accounts: GoogleAccountStatus[]
+}
+
+/** Ein Google-Konto in Helios. Name frei wählbar, z. B. Privat oder Schule. */
+export interface GoogleAccount {
+  /** Kurze Kennung, z. B. k1 */
+  id: string
+  name: string
+  email: string
+}
+
+export interface GoogleAccountStatus extends GoogleAccount {
+  isDefault: boolean
+  /** Zugang vorhanden (false = abgelaufen, neu verbinden) */
+  ok: boolean
 }
 
 // ---------- Stufe 4b: Stufe Rot, Tresor, Börse, Automatisierung ----------

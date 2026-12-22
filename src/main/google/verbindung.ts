@@ -21,7 +21,7 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 const LOGIN_TIMEOUT_MS = 5 * 60_000
 
-export type GoogleSecretName = 'googleClientId' | 'googleClientSecret' | 'googleRefreshToken'
+export type GoogleSecretName = 'googleClientId' | 'googleClientSecret' | 'googleRefreshToken' | `googleRefreshToken:${string}`
 
 export interface GoogleSecrets {
   get(name: GoogleSecretName): string | null
@@ -36,9 +36,17 @@ export class GoogleError extends Error {
   }
 }
 
+/** Ergebnis einer Anmeldung: dauerhafter Zugang für ein Konto. */
+export interface LoginResult {
+  refreshToken: string
+  accessToken: string
+  expiresIn: number
+  /** Rechte, die beim Anmelden nicht angehakt wurden */
+  missing: string[]
+}
+
+/** Gemeinsamer Teil aller Konten: dein Google-Projekt (Client) und die Anmeldung im Browser. */
 export class GoogleAuth {
-  private access: { token: string; expires: number } | null = null
-  private refreshing: Promise<string> | null = null
   private pendingLogin: { cancel(): void } | null = null
 
   constructor(
@@ -51,28 +59,30 @@ export class GoogleAuth {
     return !!(this.secrets.get('googleClientId') && this.secrets.get('googleClientSecret'))
   }
 
-  connected(): boolean {
-    return this.configured() && !!this.secrets.get('googleRefreshToken')
-  }
-
-  async setClient(id: string, secret: string): Promise<void> {
+  /** Speichert Client-ID und Clientschlüssel. true = anderer Client als vorher (alte Zugänge gelten dann nicht mehr). */
+  async setClient(id: string, secret: string): Promise<boolean> {
     const cid = id.trim()
     const sec = secret.trim()
     if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(cid)) {
       throw new GoogleError('Das sieht nicht wie eine Client-ID aus.', 'Sie endet auf .apps.googleusercontent.com.')
     }
     if (sec.length < 10 || /\s/.test(sec)) throw new GoogleError('Der Clientschlüssel fehlt oder ist unvollständig.')
-    const changed = cid !== this.secrets.get('googleClientId')
+    const changed = !!this.secrets.get('googleClientId') && cid !== this.secrets.get('googleClientId')
     await this.secrets.set('googleClientId', cid)
     await this.secrets.set('googleClientSecret', sec)
-    if (changed) await this.forget()
+    return changed
   }
 
-  /** Öffnet die Google-Anmeldung im Browser und wartet auf die Rückmeldung (höchstens 5 Minuten). */
-  async connect(): Promise<void> {
+  private client(): { clientId: string; clientSecret: string } {
     const clientId = this.secrets.get('googleClientId')
     const clientSecret = this.secrets.get('googleClientSecret')
-    if (!clientId || !clientSecret) throw new GoogleError('Erst Client-ID und Clientschlüssel eintragen.')
+    if (!clientId || !clientSecret) throw new GoogleError('Erst Client-ID und Clientschlüssel eintragen.', 'Einstellungen › Google.')
+    return { clientId, clientSecret }
+  }
+
+  /** Öffnet die Google-Anmeldung im Browser (immer mit Kontoauswahl) und wartet auf die Rückmeldung (höchstens 5 Minuten). */
+  async login(): Promise<LoginResult> {
+    const { clientId, clientSecret } = this.client()
     this.pendingLogin?.cancel()
     const verifier = b64url(randomBytes(32))
     const challenge = b64url(createHash('sha256').update(verifier).digest())
@@ -129,71 +139,32 @@ export class GoogleAuth {
     })
     if (!tok.refresh_token) throw new GoogleError('Google hat keinen dauerhaften Zugang geliefert.', 'Trenne Helios unter myaccount.google.com › Sicherheit › Drittanbieter-Apps und verbinde neu.')
     const granted = String(tok.scope ?? '').split(' ')
-    const missing = GOOGLE_SCOPES.filter((s) => !granted.includes(s))
-    await this.secrets.set('googleRefreshToken', tok.refresh_token)
-    this.access = { token: tok.access_token, expires: Date.now() + (tok.expires_in ?? 3600) * 1000 }
-    if (missing.length) this.missingScopes = missing
-    else this.missingScopes = []
+    return {
+      refreshToken: tok.refresh_token,
+      accessToken: tok.access_token,
+      expiresIn: tok.expires_in ?? 3600,
+      missing: GOOGLE_SCOPES.filter((x) => !granted.includes(x))
+    }
   }
-
-  /** Rechte, die beim Anmelden nicht angehakt wurden. */
-  missingScopes: string[] = []
 
   cancelLogin(): void {
     this.pendingLogin?.cancel()
   }
 
-  /** Gültiger Zugangsschlüssel für eine Anfrage, bei Bedarf erneuert. */
-  async accessToken(): Promise<string> {
-    if (this.access && this.access.expires - 60_000 > Date.now()) return this.access.token
-    if (!this.refreshing) {
-      this.refreshing = this.refresh().finally(() => (this.refreshing = null))
-    }
-    return this.refreshing
+  /** Neuer kurzlebiger Zugangsschlüssel aus dem dauerhaften Zugang. */
+  async refresh(refreshToken: string): Promise<{ accessToken: string; expiresIn: number }> {
+    const { clientId, clientSecret } = this.client()
+    const tok = await this.tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret })
+    return { accessToken: tok.access_token, expiresIn: tok.expires_in ?? 3600 }
   }
 
-  /** Nach 401: Schlüssel verwerfen, beim nächsten Mal neu holen. */
-  invalidate(): void {
-    this.access = null
-  }
-
-  private async refresh(): Promise<string> {
-    const refresh = this.secrets.get('googleRefreshToken')
-    const clientId = this.secrets.get('googleClientId')
-    const clientSecret = this.secrets.get('googleClientSecret')
-    if (!refresh || !clientId || !clientSecret) throw new GoogleError('Google ist nicht verbunden.', 'Einstellungen › Google › Mit Google verbinden.')
-    try {
-      const tok = await this.tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh, client_id: clientId, client_secret: clientSecret })
-      this.access = { token: tok.access_token, expires: Date.now() + (tok.expires_in ?? 3600) * 1000 }
-      return tok.access_token
-    } catch (e) {
-      if (e instanceof GoogleError && e.message.includes('invalid_grant')) {
-        await this.forget()
-        throw new GoogleError(
-          'Die Google-Verbindung ist abgelaufen oder wurde widerrufen.',
-          'Verbinde neu unter Einstellungen › Google. Läuft dein Google-Projekt noch im Modus „Testen“, passiert das alle 7 Tage; stell es auf „In Produktion“.'
-        )
-      }
-      throw e
-    }
-  }
-
-  /** Trennt die Verbindung: Zugang bei Google widerrufen und hier löschen. */
-  async disconnect(): Promise<void> {
-    const token = this.secrets.get('googleRefreshToken')
-    if (token) {
-      await this.fetchImpl(REVOKE_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ token })
-      }).catch(() => undefined)
-    }
-    await this.forget()
-  }
-
-  private async forget(): Promise<void> {
-    this.access = null
-    await this.secrets.set('googleRefreshToken', null)
+  /** Widerruft einen Zugang bei Google (Fehler werden ignoriert). */
+  async revoke(token: string): Promise<void> {
+    await this.fetchImpl(REVOKE_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token })
+    }).catch(() => undefined)
   }
 
   private async tokenRequest(body: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; expires_in?: number; scope?: string }> {
@@ -214,6 +185,73 @@ export class GoogleAuth {
       throw new GoogleError(`Google-Anmeldung abgelehnt: ${err}${data.error_description ? ` (${String(data.error_description)})` : ''}`)
     }
     return data as { access_token: string; refresh_token?: string; expires_in?: number; scope?: string }
+  }
+}
+
+/** Zugang eines einzelnen Kontos: dauerhafter Schlüssel im Schlüsselbund, kurzlebiger im Speicher. */
+export class AccountToken {
+  private access: { token: string; expires: number } | null = null
+  private refreshing: Promise<string> | null = null
+
+  constructor(
+    private readonly auth: GoogleAuth,
+    private readonly secrets: GoogleSecrets,
+    readonly id: string,
+    /** Für Fehlermeldungen, z. B. die Mailadresse */
+    private readonly label: () => string,
+    private readonly now: () => number = Date.now
+  ) {}
+
+  private get key(): GoogleSecretName {
+    return `googleRefreshToken:${this.id}`
+  }
+
+  has(): boolean {
+    return !!this.secrets.get(this.key)
+  }
+
+  async store(refreshToken: string, access?: { token: string; expiresIn: number }): Promise<void> {
+    await this.secrets.set(this.key, refreshToken)
+    this.access = access ? { token: access.token, expires: this.now() + access.expiresIn * 1000 } : null
+  }
+
+  /** Gültiger Zugangsschlüssel für eine Anfrage, bei Bedarf erneuert. */
+  async accessToken(): Promise<string> {
+    if (this.access && this.access.expires - 60_000 > this.now()) return this.access.token
+    if (!this.refreshing) this.refreshing = this.renew().finally(() => (this.refreshing = null))
+    return this.refreshing
+  }
+
+  /** Nach 401: Schlüssel verwerfen, beim nächsten Mal neu holen. */
+  invalidate(): void {
+    this.access = null
+  }
+
+  private async renew(): Promise<string> {
+    const refresh = this.secrets.get(this.key)
+    if (!refresh) throw new GoogleError(`Google-Konto ${this.label()} ist nicht verbunden.`, 'Einstellungen › Google › Konto verbinden.')
+    try {
+      const t = await this.auth.refresh(refresh)
+      this.access = { token: t.accessToken, expires: this.now() + t.expiresIn * 1000 }
+      return t.accessToken
+    } catch (e) {
+      if (e instanceof GoogleError && e.message.includes('invalid_grant')) {
+        await this.forget(false)
+        throw new GoogleError(
+          `Die Verbindung zu ${this.label()} ist abgelaufen oder wurde widerrufen.`,
+          'Verbinde das Konto neu unter Einstellungen › Google. Läuft dein Google-Projekt noch im Modus „Testen“, passiert das alle 7 Tage; stell es auf „In Produktion“.'
+        )
+      }
+      throw e
+    }
+  }
+
+  /** Löscht den Zugang hier; mit revoke auch bei Google. */
+  async forget(revoke: boolean): Promise<void> {
+    const token = this.secrets.get(this.key)
+    if (revoke && token) await this.auth.revoke(token)
+    this.access = null
+    await this.secrets.set(this.key, null)
   }
 }
 

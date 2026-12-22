@@ -14,7 +14,7 @@ import { SecretStore } from './speicher/secrets'
 import { ChatStore, SettingsStore } from './speicher/store'
 import { detectVaults, VaultService } from './obsidian/vault'
 import { HeliosMcpServer } from './werkzeuge/mcpServer'
-import { GoogleApi, GoogleAuth, GoogleError, localTimeZone } from './google'
+import { GoogleAccounts, GoogleAuth, GoogleError, localTimeZone } from './google'
 import { b64url, buildMime } from './google/gmail'
 import { EmailCode, RevealBox, RotStore, RotError, type Keychain } from './rot'
 import { BoerseStore, QuoteSource } from './boerse'
@@ -48,7 +48,15 @@ async function boot(): Promise<void> {
     if (!url.startsWith('https://accounts.google.com/')) throw new Error('Unerwartete Anmeldeadresse')
     await shell.openExternal(url)
   })
-  const google = new GoogleApi(googleAuth)
+  // Stufe 5a: mehrere Konten; Liste in den Einstellungen, Zugänge im Schlüsselbund
+  const google = new GoogleAccounts(googleAuth, secrets, {
+    get: () => ({ accounts: settings.get().google.accounts ?? [], defaultId: settings.get().google.defaultId ?? null }),
+    save: async (accounts, defaultId) => {
+      const def = accounts.find((a) => a.id === defaultId) ?? accounts[0]
+      await settings.update({ google: { accounts, defaultId: def?.id ?? null, email: def?.email ?? null } })
+    }
+  })
+  if (await google.migrate(settings.get().google.email)) console.log('Google: Verbindung aus Stufe 4a als erstes Konto übernommen')
 
   // ---------- Stufe 4b: Stufe Rot, Börse, Automatisierung ----------
   const keychain: Keychain = {
@@ -61,9 +69,9 @@ async function boot(): Promise<void> {
   const rotStore = new RotStore(path.join(data, 'tresor.json'), keychain)
   await rotStore.load()
   const emailCode = new EmailCode({
-    address: () => (googleAuth.connected() ? settings.get().google.email : null),
+    address: () => google.default()?.email ?? null,
     send: async (to, subject, text) => {
-      await google.request('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      await google.api(google.pick()).request('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
         method: 'POST',
         json: { raw: b64url(buildMime({ to: [to], cc: [], subject, text })) }
       })
@@ -203,36 +211,42 @@ async function boot(): Promise<void> {
   })
 
   const googleStatus = (): GoogleStatus => ({
-    configured: googleAuth.configured(),
-    connected: googleAuth.connected(),
-    email: googleAuth.connected() ? settings.get().google.email : null,
-    missing: googleAuth.missingScopes
+    configured: google.configured(),
+    connected: google.connected(),
+    email: google.default()?.email ?? null,
+    missing: google.missing,
+    accounts: google.status()
   })
   handle('google:status', () => googleStatus())
   handle('google:setClient', async (id: string, secret: string) => {
-    await googleAuth.setClient(String(id ?? ''), String(secret ?? ''))
+    const hadAccounts = google.status().length > 0
+    await google.setClient(String(id ?? ''), String(secret ?? ''))
     core.log('info', 'Google: Client-ID und Clientschlüssel sicher im Schlüsselbund gespeichert')
+    if (hadAccounts && !google.status().length) core.log('warn', 'Google: neuer Client, alle Konten wurden getrennt. Bitte neu verbinden.')
     return googleStatus()
   })
   handle('google:connect', async () => {
     core.log('info', 'Google: Anmeldung im Browser geöffnet')
-    await googleAuth.connect()
-    let email: string | null = null
-    try {
-      email = (await google.request<{ emailAddress?: string }>('https://gmail.googleapis.com/gmail/v1/users/me/profile')).emailAddress ?? null
-    } catch (e) {
-      core.log('warn', `Google verbunden, aber Gmail antwortet nicht: ${e instanceof GoogleError ? `${e.message} ${e.hint ?? ''}` : e}`)
-    }
-    await settings.update({ google: { email } })
-    core.log('confirm', `Google verbunden${email ? ` als ${email}` : ''}`)
-    if (googleAuth.missingScopes.length) core.log('warn', `Google: ${googleAuth.missingScopes.length} Berechtigungen nicht erteilt`)
+    const a = await google.add()
+    core.log('confirm', `Google-Konto verbunden: ${google.label(a)}`)
+    if (google.missing.length) core.log('warn', `Google: ${google.missing.length} Berechtigungen nicht erteilt`)
     return googleStatus()
   })
   handle('google:cancel', () => googleAuth.cancelLogin())
-  handle('google:disconnect', async () => {
-    await googleAuth.disconnect()
-    await settings.update({ google: { email: null } })
-    core.log('info', 'Google getrennt, Zugang bei Google widerrufen')
+  handle('google:disconnect', async (id: string) => {
+    const a = google.status().find((x) => x.id === id)
+    if (!a) throw new GoogleError('Konto nicht gefunden.')
+    await google.remove(a.id)
+    core.log('info', `Google-Konto getrennt, Zugang bei Google widerrufen: ${a.email}`)
+    return googleStatus()
+  })
+  handle('google:rename', async (id: string, name: string) => {
+    await google.rename(String(id ?? ''), String(name ?? ''))
+    return googleStatus()
+  })
+  handle('google:setDefault', async (id: string) => {
+    await google.setDefault(String(id ?? ''))
+    core.log('info', `Google: Standardkonto ist jetzt ${google.default()?.email ?? '–'}`)
     return googleStatus()
   })
 

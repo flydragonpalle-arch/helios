@@ -105,6 +105,8 @@ export const GOOGLE_RULES = `## Google (fest)
 - Schick nie eine Mail und lege nie einen Termin an, ohne dass der Nutzer das in diesem Chat verlangt hat.
 - Termine: nutze die lokale Zeit des Nutzers (JJJJ-MM-TTTHH:MM). Prüfe bei neuen Terminen vorher mit termine_anzeigen, ob die Zeit frei ist, wenn das sinnvoll ist.
 - Für Antworten auf eine Mail: zuerst mail_lesen, dann mail_senden mit antwort_auf.
+- Mehrere Google-Konten (siehe Lage): Ohne Angabe durchsuchen Lese-Werkzeuge alle Konten. Nennt der Nutzer ein Konto („mein Schul-Postfach“), gib konto an. Übernimm IDs genau so, wie sie in den Ergebnissen stehen (z. B. k2/abc), dann bleibt das richtige Konto erhalten.
+- Antworten gehen automatisch vom Konto, bei dem die Mail ankam. Für neue Mails, Termine und Drive-Dateien gilt das Standardkonto, außer der Nutzer nennt ein anderes; sag dann kurz, welches Konto du nimmst.
 `
 
 /** Stufe 5: das Team aus Spezialisten. */

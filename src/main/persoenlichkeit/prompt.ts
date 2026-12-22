@@ -19,7 +19,7 @@ export interface PromptContext {
   /** Erklär-Modus des Chats */
   learnMode?: boolean
   /** Google verbunden (Stufe 4a) */
-  google?: { email: string | null }
+  google?: { email: string | null; accounts?: { name: string; email: string; isDefault: boolean }[] }
   /** Zeitzone des Nutzers */
   timeZone?: string
   /** Lauf einer Automatisierung (ohne den Nutzer) */
@@ -61,7 +61,15 @@ export function buildSystemPrompt(ctx: PromptContext): string {
   if (ctx.auto) parts.push(AUTO_RUN_RULES.trim())
   if (ctx.learnMode) parts.push(LEARN_MODE_RULES.trim())
   const lines = [`Heute ist ${formatDate(ctx.now)} (${isoDate(ctx.now)}), es ist ${clock(ctx.now)} Uhr${ctx.timeZone ? ` (Zeitzone ${ctx.timeZone})` : ''}.`, `Aktuelles Projekt: ${ctx.projectName}.`, DEPTH_TEXT[ctx.depth]]
-  if (ctx.google) lines.push(`Google verbunden${ctx.google.email ? ` als ${ctx.google.email}` : ''}: Gmail, Kalender, Drive, YouTube.`)
+  if (ctx.google) {
+    const acc = ctx.google.accounts ?? []
+    if (acc.length > 1) {
+      const names = acc.map((a) => `${a.name} (${a.email}${a.isDefault ? ', Standard' : ''})`).join('; ')
+      lines.push(`Google verbunden mit ${acc.length} Konten: ${names}. Gmail, Kalender, Drive, YouTube.`)
+    } else {
+      lines.push(`Google verbunden${ctx.google.email ? ` als ${ctx.google.email}` : ''}: Gmail, Kalender, Drive, YouTube.`)
+    }
+  }
   parts.push(`## Lage\n${lines.join('\n')}`)
   if (ctx.projectBrief) parts.push(`## Projekt ${ctx.projectName}\n${wrapData(`Obsidian: Agent/Projekte/${ctx.projectName}`, ctx.projectBrief)}`)
   if (ctx.includeMemory && ctx.memory.length > 0) {

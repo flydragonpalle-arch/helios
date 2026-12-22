@@ -1,6 +1,12 @@
 // Anfragen an die Google-Schnittstellen mit automatischer Anmeldung und verständlichen Fehlern.
 
-import { GoogleError, type FetchLike, type GoogleAuth } from './verbindung'
+import { GoogleError, type FetchLike } from './verbindung'
+
+/** Woher eine Anfrage ihren Zugangsschlüssel bekommt (ein Google-Konto). */
+export interface TokenSource {
+  accessToken(): Promise<string>
+  invalidate(): void
+}
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
@@ -25,19 +31,15 @@ const API_NAMES: [RegExp, string][] = [
 
 export class GoogleApi {
   constructor(
-    readonly auth: GoogleAuth,
+    private readonly token: TokenSource,
     private readonly fetchImpl: FetchLike = (u, i) => fetch(u, i)
   ) {}
-
-  connected(): boolean {
-    return this.auth.connected()
-  }
 
   async request<T = unknown>(url: string, o: RequestOptions = {}): Promise<T> {
     const u = new URL(url)
     for (const [k, v] of Object.entries(o.query ?? {})) if (v !== undefined && v !== '') u.searchParams.set(k, String(v))
     for (let attempt = 0; attempt < 2; attempt++) {
-      const token = await this.auth.accessToken()
+      const token = await this.token.accessToken()
       const headers: Record<string, string> = { authorization: `Bearer ${token}` }
       let body: string | undefined
       if (o.json !== undefined) {
@@ -55,7 +57,7 @@ export class GoogleApi {
         throw new GoogleError(`Google ist nicht erreichbar: ${e instanceof Error ? e.message : e}`)
       }
       if (res.status === 401 && attempt === 0) {
-        this.auth.invalidate()
+        this.token.invalidate()
         continue
       }
       if (!res.ok) throw await explain(res, u)

@@ -2,7 +2,7 @@
 
 import type { ToolDef } from '../werkzeuge'
 import { num, str } from '../werkzeuge/types'
-import type { GoogleApi } from './api'
+import type { GoogleAccounts } from './konten'
 
 const BASE = 'https://www.googleapis.com/youtube/v3'
 
@@ -22,7 +22,7 @@ function decode(s: string): string {
   return s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 }
 
-export function youtubeTools(api: GoogleApi): ToolDef[] {
+export function youtubeTools(g: GoogleAccounts): ToolDef[] {
   return [
     {
       name: 'youtube_suchen',
@@ -39,6 +39,7 @@ export function youtubeTools(api: GoogleApi): ToolDef[] {
       },
       label: (a) => String(a.suche ?? ''),
       async run(args, ctx) {
+        const api = g.api(g.pick())
         const r = await api.request<{ items?: SearchItem[] }>(`${BASE}/search`, {
           query: {
             part: 'snippet',

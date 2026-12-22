@@ -70,6 +70,8 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Karteikarten: Abstände des Leitner-Systems | `lernen/karteikarten.ts` (INTERVALS) |
 | Quiz- und Karteikarten-Werkzeuge, Quiz-Ergebnisse | `lernen/werkzeuge.ts`, `lernen/lernen.ts` |
 | Google-Anmeldung, Berechtigungen (Scopes), Abmelden | `google/verbindung.ts` (GOOGLE_SCOPES) |
+| Mehrere Google-Konten: Standardkonto, Auswahl per Name, IDs `k2/…`, Namensvorschlag | `google/konten.ts` |
+| Kontenliste in den Einstellungen | `einstellungen/GoogleSection.tsx` (KontoZeile) |
 | Google-Fehlermeldungen („API nicht aktiviert“ …) | `google/api.ts` (explain) |
 | Mails suchen, lesen, senden | `google/gmail.ts` |
 | Kalender: Zeitraum, Standarddauer, Anzeige | `google/kalender.ts`, `google/zeit.ts` |
@@ -99,7 +101,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 |---|---|
 | Datentypen (Einstellungen, Chat, Nachricht) | `src/shared/types.ts` |
 | Neue Funktion für die Oberfläche freigeben | `src/preload/index.ts` und `src/main/index.ts` |
-| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts`, `tests/stufe3.test.ts`, `tests/google.test.ts`, `tests/stufe4b.test.ts`, `tests/stufe5.test.ts` |
+| Tests | `tests/core.test.ts`, `tests/werkzeuge.test.ts`, `tests/stufe3.test.ts`, `tests/google.test.ts`, `tests/stufe4b.test.ts`, `tests/stufe5.test.ts`, `tests/stufe5a.test.ts` |
 | Live-Test mit echtem Claude Code (kostet etwas Abo) | `HELIOS_LIVE=1 npx vitest run tests/live.test.ts` |
 
 ## Stufen

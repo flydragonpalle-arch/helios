@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolContext } from '../src/main/werkzeuge'
 import { ToolRunner } from '../src/main/werkzeuge'
-import { GoogleApi, GoogleAuth, GoogleError, googleTools } from '../src/main/google'
+import { GoogleAccounts, GoogleAuth, googleTools, type AccountStore } from '../src/main/google'
+import type { GoogleAccount } from '../src/shared/types'
 import type { GoogleSecretName } from '../src/main/google/verbindung'
 import { buildMime, decodeB64Url, extractBody, parseAddresses } from '../src/main/google/gmail'
 import { eventTimes } from '../src/main/google/kalender'
@@ -11,6 +12,13 @@ import { formatEventTime, toGoogleTime, zonedToRfc3339 } from '../src/main/googl
 import { buildSystemPrompt } from '../src/main/persoenlichkeit/prompt'
 
 const b64u = (s: string) => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_')
+
+class MemStore implements AccountStore {
+  accounts: GoogleAccount[] = []
+  defaultId: string | null = null
+  get() { return { accounts: this.accounts, defaultId: this.defaultId } }
+  async save(a: GoogleAccount[], d: string | null) { this.accounts = a; this.defaultId = d }
+}
 
 class MemSecrets {
   v: Partial<Record<GoogleSecretName, string>> = {}
@@ -38,10 +46,13 @@ function fakeGoogle(routes: (c: Call) => { status?: number; json?: unknown; text
 
 async function setup(routes: Parameters<typeof fakeGoogle>[0], answer: string | boolean = true) {
   const secrets = new MemSecrets()
-  secrets.v = { googleClientId: 'x.apps.googleusercontent.com', googleClientSecret: 'GOCSPX-geheim', googleRefreshToken: 'RT' }
+  secrets.v = { googleClientId: 'x.apps.googleusercontent.com', googleClientSecret: 'GOCSPX-geheim', 'googleRefreshToken:k1': 'RT' }
   const g = fakeGoogle(routes)
   const auth = new GoogleAuth(secrets, async () => undefined, g.fetchImpl)
-  const api = new GoogleApi(auth, g.fetchImpl)
+  const store = new MemStore()
+  store.accounts = [{ id: 'k1', name: 'Privat', email: 'ich@gmail.com' }]
+  store.defaultId = 'k1'
+  const accounts = new GoogleAccounts(auth, secrets, store, g.fetchImpl)
   const asked: { title: string; detail: string }[] = []
   const ctx: ToolContext = {
     signal: new AbortController().signal, home: '/tmp', vaultPath: null, workDir: '/tmp', blockedDirs: [],
@@ -50,8 +61,8 @@ async function setup(routes: Parameters<typeof fakeGoogle>[0], answer: string | 
     interact: async () => { throw new Error('nein') },
     log: () => {}
   }
-  const runner = new ToolRunner(googleTools(api, 'Europe/Berlin', () => '2026-12-09'), ctx, () => {})
-  return { ...g, secrets, auth, api, runner, asked }
+  const runner = new ToolRunner(googleTools(accounts, 'Europe/Berlin', () => '2026-12-09'), ctx, () => {})
+  return { ...g, secrets, auth, accounts, store, runner, asked }
 }
 
 describe('Gmail-Bausteine', () => {
@@ -120,7 +131,7 @@ describe('Google-Anmeldung', () => {
       setTimeout(() => void fetch(`${redirect}?code=CODE&state=${u.searchParams.get('state')}`), 10)
     }, g.fetchImpl)
     await auth.setClient('123-abc.apps.googleusercontent.com', 'GOCSPX-1234567890')
-    await auth.connect()
+    const login = await auth.login()
     const u = new URL(authUrl)
     expect(u.searchParams.get('code_challenge_method')).toBe('S256')
     expect(u.searchParams.get('access_type')).toBe('offline')
@@ -128,23 +139,24 @@ describe('Google-Anmeldung', () => {
     const tokenCall = new URLSearchParams(g.calls.find((c) => c.url.pathname === '/token')!.body)
     expect(tokenCall.get('code')).toBe('CODE')
     expect(tokenCall.get('code_verifier')).toHaveLength(43)
-    expect(secrets.get('googleRefreshToken')).toBe('RT')
-    expect(auth.connected()).toBe(true)
-    expect(auth.missingScopes.length).toBeGreaterThan(0)
+    expect(u.searchParams.get('prompt')).toContain('select_account')
+    expect(login.refreshToken).toBe('RT')
+    expect(login.missing.length).toBeGreaterThan(0)
   })
   it('abgelaufener Zugang wird gelöscht und erklärt', async () => {
-    const { secrets, auth } = await setup(() => undefined)
-    secrets.v.googleRefreshToken = 'kaputt'
-    const e = await auth.accessToken().catch((x) => x)
-    expect(e).toBeInstanceOf(GoogleError)
-    expect(e.hint).toMatch(/7 Tage/)
-    expect(auth.connected()).toBe(false)
+    const { secrets, accounts, runner } = await setup(() => undefined)
+    secrets.v['googleRefreshToken:k1'] = 'kaputt'
+    const r = await runner.call('mail_suchen', {})
+    expect(r.text).toMatch(/ich@gmail\.com ist abgelaufen.*7 Tage/s)
+    expect(accounts.connected()).toBe(false)
+    expect(accounts.status()[0].ok).toBe(false)
   })
   it('Trennen widerruft bei Google', async () => {
-    const { auth, calls } = await setup(() => ({ json: {} }))
-    await auth.disconnect()
+    const { accounts, calls, store } = await setup(() => ({ json: {} }))
+    await accounts.remove('k1')
     expect(calls.some((c) => c.url.pathname === '/revoke')).toBe(true)
-    expect(auth.connected()).toBe(false)
+    expect(accounts.connected()).toBe(false)
+    expect(store.accounts).toEqual([])
   })
   it('erklärt eine nicht aktivierte Schnittstelle', async () => {
     const { runner } = await setup(() => ({ status: 403, json: { error: { message: 'Gmail API has not been used in project 1', errors: [{ reason: 'accessNotConfigured' }] } } }))

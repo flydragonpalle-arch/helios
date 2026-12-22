@@ -1,7 +1,7 @@
-// Einstellungen › Google: Anleitung, Zugangsdaten, Verbinden und Trennen (Stufe 4a).
+// Einstellungen › Google: Anleitung, Zugangsdaten und die Liste der Konten (Stufe 4a, mehrere Konten ab 5a).
 
 import { useEffect, useState } from 'react'
-import type { GoogleStatus, Settings } from '../../../shared/types'
+import type { GoogleAccountStatus, GoogleStatus, Settings } from '../../../shared/types'
 import { helios } from '../api'
 import { cleanError } from '../hilfen/errors'
 
@@ -74,19 +74,18 @@ export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settin
       <h3>Google</h3>
       <p className="muted small">Gmail, Kalender, Drive und YouTube. Helios spricht direkt mit Google über dein eigenes Google-Projekt. Der Zugang liegt verschlüsselt im Schlüsselbund. Lesen ist Grün, Senden und Ändern fragt jedes Mal mit [j].</p>
 
-      {st.connected ? (
+      {st.configured && !editing && (
         <>
-          <div className="ok-line">✓ Verbunden{st.email ? ` als ${st.email}` : ''} · Gmail, Kalender, Drive, YouTube</div>
-          {st.missing.length > 0 && (
-            <div className="err-line">Bei der Anmeldung wurden {st.missing.length} Berechtigungen nicht angehakt. Trenne und verbinde neu, und setze alle Haken.</div>
+          {st.accounts.length > 0 && (
+            <div className="konten">
+              {st.accounts.map((a) => (
+                <KontoZeile key={a.id} a={a} single={st.accounts.length === 1} run={run} />
+              ))}
+            </div>
           )}
-          <div className="row">
-            <button className="ghost" onClick={() => void run(() => helios().google.disconnect())}>Trennen</button>
-            <span className="muted small">Trennen widerruft den Zugang auch bei Google.</span>
-          </div>
-        </>
-      ) : st.configured && !editing ? (
-        <>
+          {st.missing.length > 0 && (
+            <div className="err-line">Bei der letzten Anmeldung wurden {st.missing.length} Berechtigungen nicht angehakt. Verbinde das Konto noch einmal und setze alle Haken.</div>
+          )}
           <div className="row">
             {waiting ? (
               <>
@@ -94,17 +93,24 @@ export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settin
                 <button className="ghost" onClick={() => void helios().google.cancel()}>Abbrechen</button>
               </>
             ) : (
-              <button className="btn-primary" onClick={() => void connect()}>Mit Google verbinden</button>
+              <button className={st.accounts.length ? 'ghost' : 'btn-primary'} onClick={() => void connect()}>
+                {st.accounts.length ? '+ Weiteres Konto verbinden' : 'Mit Google verbinden'}
+              </button>
             )}
             <button className="ghost" onClick={() => setEditing(true)}>Zugangsdaten ändern</button>
           </div>
           <p className="muted small">
+            {st.accounts.length > 1
+              ? 'Helios liest in allen Konten. Sag im Chat, welches gemeint ist („im Schul-Postfach“). Antworten gehen vom Konto, bei dem die Mail ankam; Neues vom Standardkonto. '
+              : st.accounts.length === 1
+                ? 'Weitere Konten (z. B. Schule, Arbeit) kannst du jederzeit dazunehmen. '
+                : ''}
             Im Browser: Konto wählen. Google warnt „Diese App wurde nicht überprüft“: Das ist deine eigene App. Klick auf <b>Erweitert</b> › <b>Weiter zu Helios</b> und setze <b>alle Haken</b>.
           </p>
         </>
-      ) : null}
+      )}
 
-      {!st.connected && (!st.configured || editing) && (
+      {(!st.configured || editing) && (
         <>
           <button type="button" className="link-btn" onClick={() => setGuide((g) => !g)}>{guide ? '▾' : '▸'} Anleitung: Google-Projekt einrichten (einmalig, ca. 10 Minuten)</button>
           {guide && (
@@ -112,7 +118,7 @@ export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settin
               <li><Link to="projekt">Neues Projekt anlegen</Link> Name: Helios, dann „Erstellen“. Oben muss danach „Helios“ als Projekt ausgewählt sein.</li>
               <li>Vier Schnittstellen aktivieren, jeweils „Aktivieren“ klicken: <Link to="gmail">Gmail API</Link> <Link to="kalender">Google Calendar API</Link> <Link to="drive">Google Drive API</Link> <Link to="youtube">YouTube Data API v3</Link></li>
               <li><Link to="auth">Google Auth Platform</Link> „Jetzt starten“: App-Name <b>Helios</b>, deine Gmail-Adresse als Support- und Kontaktadresse, Zielgruppe <b>Extern</b>, zustimmen, „Erstellen“.</li>
-              <li><Link to="zielgruppe">Zielgruppe</Link> Unter „Testnutzer“ deine Gmail-Adresse hinzufügen. Empfohlen: „App veröffentlichen“ (Status <b>In Produktion</b>). Im Status „Testen“ läuft die Verbindung alle 7 Tage ab.</li>
+              <li><Link to="zielgruppe">Zielgruppe</Link> Empfohlen: „App veröffentlichen“ (Status <b>In Produktion</b>). Dann brauchst du keine Testnutzer und die Verbindung läuft nicht ab. Bleibt es bei „Testen“: jede Adresse, die du verbinden willst, unter „Testnutzer“ eintragen; die Verbindung läuft dann alle 7 Tage ab.</li>
               <li><Link to="clients">Clients</Link> „Client erstellen“, Anwendungstyp <b>Desktop-App</b>, Name Helios, „Erstellen“. Client-ID und Clientschlüssel unten einfügen.</li>
             </ol>
           )}
@@ -125,6 +131,7 @@ export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settin
               Clientschlüssel
               <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="GOCSPX-…" spellCheck={false} autoComplete="off" />
             </label>
+            {editing && st.accounts.length > 0 && <div className="muted small">Ein anderer Client trennt alle verbundenen Konten. Danach verbindest du sie neu.</div>}
             <div className="row">
               <button type="submit" className="btn-primary" disabled={!id.trim() || !secret.trim()}>Sicher speichern</button>
               {editing && <button type="button" className="ghost" onClick={() => setEditing(false)}>zurück</button>}
@@ -133,6 +140,55 @@ export function GoogleSection({ onSettings, onChange }: { onSettings: (s: Settin
         </>
       )}
       {err && <div className="err-line">{err}</div>}
+    </div>
+  )
+}
+
+/** Eine Zeile der Kontenliste: Name (umbenennbar), Adresse, Standard, Trennen. */
+function KontoZeile({ a, single, run }: { a: GoogleAccountStatus; single: boolean; run: (fn: () => Promise<GoogleStatus>) => Promise<boolean> }) {
+  const [name, setName] = useState<string | null>(null)
+  const [ask, setAsk] = useState(false)
+  const save = async () => {
+    if (name !== null && name.trim() && name.trim() !== a.name) await run(() => helios().google.rename(a.id, name))
+    setName(null)
+  }
+  return (
+    <div className={`konto${a.ok ? '' : ' aus'}`}>
+      <span className="konto-dot">{a.ok ? '●' : '○'}</span>
+      {name === null ? (
+        <button type="button" className="konto-name" title="Umbenennen" onClick={() => setName(a.name)}>{a.name}</button>
+      ) : (
+        <input
+          className="konto-input"
+          autoFocus
+          value={name}
+          maxLength={30}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => void save()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void save()
+            if (e.key === 'Escape') setName(null)
+          }}
+        />
+      )}
+      <span className="konto-mail">{a.email}</span>
+      <span className="konto-rechts">
+        {!a.ok ? (
+          <span className="err-line">abgelaufen, neu verbinden</span>
+        ) : a.isDefault ? (
+          !single && <span className="konto-std">Standard</span>
+        ) : (
+          <button type="button" className="link-btn" onClick={() => void run(() => helios().google.setDefault(a.id))}>als Standard</button>
+        )}
+        {ask ? (
+          <>
+            <button type="button" className="ghost danger" onClick={() => void run(() => helios().google.disconnect(a.id))}>wirklich trennen</button>
+            <button type="button" className="ghost" onClick={() => setAsk(false)}>nein</button>
+          </>
+        ) : (
+          <button type="button" className="ghost" onClick={() => setAsk(true)}>Trennen</button>
+        )}
+      </span>
     </div>
   )
 }

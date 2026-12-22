@@ -21,7 +21,7 @@ import { isoDay } from '../projekte/projektdatei'
 import { projectBrief, projectTools } from '../projekte/werkzeuge'
 import { LearnFiles } from '../lernen/lernen'
 import { QuizSession, learnTools } from '../lernen/werkzeuge'
-import { googleTools, type GoogleApi } from '../google'
+import { googleTools, type GoogleAccounts } from '../google'
 import { specialistPrompt, teamTool } from '../team'
 
 /** Wo Werkzeuge laufen dürfen. Ohne diese Angabe antwortet Helios ohne Werkzeuge. */
@@ -34,7 +34,7 @@ export interface ToolEnvironment {
   /** Werkzeug-Schnittstelle für Claude Code */
   mcp?: HeliosMcpServer
   /** Google (Gmail, Kalender, Drive, YouTube), falls verbunden */
-  google?: GoogleApi
+  google?: GoogleAccounts
   /** Zeitzone für Kalender, z. B. Europe/Berlin */
   timeZone?: string
   /** Weitere Bausteine (Stufe 4b: Tresor, Börse, Automatisierung) mit Werkzeugen und Regeln */
@@ -354,7 +354,7 @@ export class HeliosCore {
       const system = buildSystemPrompt({
         rules, memory, includeMemory, projectName: this.projectName(chat.projectId), now: this.now(), depth,
         tools: !!runner, vault: vaultOk, projectBrief: brief, learnMode: !!chat.learnMode,
-        google: runner && this.toolEnv?.google?.connected() ? { email: s.google.email } : undefined,
+        google: runner && this.toolEnv?.google?.connected() ? { email: this.toolEnv.google.default()?.email ?? s.google.email, accounts: this.toolEnv.google.promptInfo() } : undefined,
         timeZone: this.tz(),
         auto,
         extraRules: runner

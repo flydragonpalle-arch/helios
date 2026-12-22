@@ -5,6 +5,8 @@ import { randomBytes } from 'node:crypto'
 import type { ToolDef } from '../werkzeuge'
 import { num, str, ToolDenied } from '../werkzeuge/types'
 import type { GoogleApi } from './api'
+import type { GoogleAccounts } from './konten'
+import { KONTO_LESEN, KONTO_SCHREIBEN } from './gmail'
 
 const BASE = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
@@ -36,7 +38,7 @@ export function driveQuote(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 }
 
-export function driveTools(api: GoogleApi): ToolDef[] {
+export function driveTools(g: GoogleAccounts): ToolDef[] {
   return [
     {
       name: 'drive_suchen',
@@ -46,13 +48,15 @@ export function driveTools(api: GoogleApi): ToolDef[] {
         type: 'object',
         properties: {
           suche: { type: 'string', description: 'Suchwörter' },
-          anzahl: { type: 'integer', description: 'Höchstens so viele (Standard 10, max. 25)' }
+          anzahl: { type: 'integer', description: 'Höchstens so viele pro Konto (Standard 10, max. 25)' },
+          konto: KONTO_LESEN
         },
         required: ['suche']
       },
       label: (a) => String(a.suche ?? ''),
       async run(args, ctx) {
         const s = driveQuote(str(args, 'suche').trim())
+        const results = await g.each(g.scope(str(args, 'konto', false)), async (acc, api) => {
         const r = await api.request<{ files?: DriveFile[] }>(`${BASE}/files`, {
           query: {
             q: `(name contains '${s}' or fullText contains '${s}') and trashed = false`,
@@ -63,21 +67,29 @@ export function driveTools(api: GoogleApi): ToolDef[] {
           },
           signal: ctx.signal
         })
-        const files = r.files ?? []
-        if (!files.length) return `Nichts gefunden für „${str(args, 'suche')}“.`
-        return files
-          .map((f, i) => `${i + 1}. ${f.name} · ${kind(f.mimeType)} · geändert ${f.modifiedTime?.slice(0, 10) ?? '?'}${f.owners?.[0]?.displayName ? ` · ${f.owners[0].displayName}` : ''}\n   ${f.webViewLink ?? ''} [${f.id}]`)
-          .join('\n')
+        return (r.files ?? []).map((f, i) => `${i + 1}. ${f.name} · ${kind(f.mimeType)} · geändert ${f.modifiedTime?.slice(0, 10) ?? '?'}${f.owners?.[0]?.displayName ? ` · ${f.owners[0].displayName}` : ''}\n   ${f.webViewLink ?? ''} [${g.tag(acc, f.id)}]`)
+        })
+        const multi = results.length > 1
+        if (!results.some((r) => r.value?.length || r.error)) return `Nichts gefunden für „${str(args, 'suche')}“.`
+        return results
+          .map((r) => {
+            const head = multi ? `### ${g.label(r.account)}\n` : ''
+            if (r.error) return `${head}Fehler: ${r.error}`
+            return `${head}${r.value!.length ? r.value!.join('\n') : 'nichts gefunden'}`
+          })
+          .join('\n\n')
       }
     },
     {
       name: 'drive_lesen',
       short: 'drive',
       description: 'Liest den Text einer Drive-Datei: Google-Dokumente, -Tabellen, -Präsentationen und Textdateien (txt, md, csv, json). ID aus drive_suchen.',
-      parameters: { type: 'object', properties: { id: { type: 'string', description: 'ID der Datei' } }, required: ['id'] },
+      parameters: { type: 'object', properties: { id: { type: 'string', description: 'ID der Datei (genau wie in drive_suchen)' }, konto: KONTO_SCHREIBEN }, required: ['id'] },
       label: (a) => `Datei ${String(a.id ?? '')}`,
       async run(args, ctx) {
-        const id = encodeURIComponent(str(args, 'id').trim())
+        const target = g.split(str(args, 'id'), str(args, 'konto', false))
+        const api = g.api(target.account)
+        const id = encodeURIComponent(target.id)
         const f = await api.request<DriveFile>(`${BASE}/files/${id}`, { query: { fields: 'id,name,mimeType,size,modifiedTime,webViewLink', supportsAllDrives: true }, signal: ctx.signal })
         let text: string
         if (EXPORT[f.mimeType]) {
@@ -101,7 +113,8 @@ export function driveTools(api: GoogleApi): ToolDef[] {
         properties: {
           name: { type: 'string', description: 'Dateiname' },
           inhalt: { type: 'string', description: 'Text der Datei' },
-          google_doc: { type: 'boolean', description: 'true = als Google-Dokument (Standard), false = als Textdatei' }
+          google_doc: { type: 'boolean', description: 'true = als Google-Dokument (Standard), false = als Textdatei' },
+          konto: KONTO_SCHREIBEN
         },
         required: ['name', 'inhalt']
       },
@@ -110,9 +123,12 @@ export function driveTools(api: GoogleApi): ToolDef[] {
         const name = str(args, 'name').replace(/[\r\n/\\]/g, ' ').trim().slice(0, 200)
         const content = str(args, 'inhalt').slice(0, 500_000)
         const asDoc = args.google_doc !== false && args.google_doc !== 'false'
+        const account = g.pick(str(args, 'konto', false))
+        const api = g.api(account)
         const ok = await ctx.confirm({
           tool: 'drive',
           title: 'In Google Drive anlegen?',
+          note: g.multi() ? `Konto: ${g.label(account)}` : undefined,
           detail: `Drive › Helios › ${name}${asDoc ? ' (Google-Dokument)' : ''}\n\n${content.slice(0, 3000)}${content.length > 3000 ? '\n[…]' : ''}`
         })
         if (!ok) throw new ToolDenied('Der Nutzer möchte die Datei nicht anlegen.')

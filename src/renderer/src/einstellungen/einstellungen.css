@@ -38,6 +38,18 @@
 .guide .link-btn { margin-right: 8px; }
 .google-form { display: flex; flex-direction: column; gap: 10px; }
 .google-form input { min-height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg2); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }
+.konten { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.konto { display: grid; grid-template-columns: 16px 130px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.konto:last-child { border-bottom: 0; }
+.konto-dot { color: var(--teal); font-size: 10px; }
+.konto.aus .konto-dot { color: var(--muted); }
+.konto-name { color: var(--ink); font-weight: 600; text-align: left; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.konto-name:hover { color: var(--gold); }
+.konto-input { min-height: 26px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--gold); background: var(--bg); color: var(--ink); font-size: 13px; width: 100%; }
+.konto-mail { color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.konto-rechts { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.konto-std { font-size: 11px; color: #1a0f02; background: var(--gold); padding: 1px 8px; border-radius: 999px; }
+.ghost.danger { color: var(--red); border-color: var(--red); }
 
 /* Stufe Rot */
 .rot-block h3 { color: var(--red); }

@@ -27,7 +27,10 @@ const api = {
     setClient: (id: string, secret: string) => call<GoogleStatus>('google:setClient', id, secret),
     connect: () => call<GoogleStatus>('google:connect'),
     cancel: () => call<void>('google:cancel'),
-    disconnect: () => call<GoogleStatus>('google:disconnect')
+    /** Trennt ein Konto (Kennung, z. B. k2) */
+    disconnect: (id: string) => call<GoogleStatus>('google:disconnect', id),
+    rename: (id: string, name: string) => call<GoogleStatus>('google:rename', id, name),
+    setDefault: (id: string) => call<GoogleStatus>('google:setDefault', id)
   },
   rot: {
     status: () => call<RotStatus>('rot:status'),
