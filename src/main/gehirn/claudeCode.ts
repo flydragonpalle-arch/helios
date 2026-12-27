@@ -14,7 +14,10 @@ import { ProviderError, type Provider, type ProviderRequest } from './types'
 /** Eingebaute Werkzeuge von Claude Code, die Helios erlaubt (nur lesend im Internet). */
 export const CLAUDE_WEB_TOOLS = ['WebSearch', 'WebFetch']
 
-export function claudeArgs(system: string, model: string, mcpUrl?: string): string[] {
+/** Modell im Tempo schnell, wenn in den Einstellungen keins eingetragen ist */
+export const FAST_MODEL = 'sonnet'
+
+export function claudeArgs(system: string, model: string, mcpUrl?: string, webTools: string[] = CLAUDE_WEB_TOOLS): string[] {
   const args = [
     '-p',
     '--output-format', 'stream-json',
@@ -28,9 +31,9 @@ export function claudeArgs(system: string, model: string, mcpUrl?: string): stri
   if (mcpUrl) {
     const config = { mcpServers: { helios: { type: 'http', url: mcpUrl } } }
     args.push(
-      '--tools', CLAUDE_WEB_TOOLS.join(','),
+      '--tools', webTools.join(','),
       '--mcp-config', JSON.stringify(config),
-      '--allowedTools', ['mcp__helios', ...CLAUDE_WEB_TOOLS].join(',')
+      '--allowedTools', ['mcp__helios', ...webTools].join(',')
     )
   } else {
     args.push('--tools', '')
@@ -153,7 +156,11 @@ export class ClaudeCodeProvider implements Provider {
     const st: StreamState = { text: '', result: null, error: null }
 
     return new Promise<string>((resolve, reject) => {
-      const child = spawn(bin, claudeArgs(req.system, cfg.model, req.tools ? req.mcpUrl : undefined), {
+      // Tempo schnell: Sonnet statt des Abo-Standards (außer du hast ein Modell eingetragen),
+      // und statt WebFetch liest Helios Seiten selbst (webseite_lesen, ohne Zusammenfassung durch ein zweites Modell).
+      const model = cfg.model.trim() || (req.fast ? FAST_MODEL : '')
+      const web = req.fast ? ['WebSearch'] : CLAUDE_WEB_TOOLS
+      const child = spawn(bin, claudeArgs(req.system, model, req.tools ? req.mcpUrl : undefined, web), {
         cwd: this.workDir,
         // Quiz, Karteikarten und Bestätigungen warten auf dich: Werkzeuge dürfen bis zu einer Stunde dauern.
         env: { ...cleanEnv(bin), MCP_TOOL_TIMEOUT: '3600000' },

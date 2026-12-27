@@ -7,6 +7,7 @@ import { calculate, formatNumber } from './rechner'
 import type { ToolDef } from './types'
 import { str } from './types'
 import { WEBPAGE_TOOL } from './web'
+import { quickSearchTool, weatherTool } from './schnell'
 
 export const CALC_TOOL: ToolDef = {
   name: 'rechnen',
@@ -21,10 +22,11 @@ export const CALC_TOOL: ToolDef = {
 }
 
 /** Werkzeuge, die Helios selbst ausführt (für beide Gehirne gleich). */
-export function baseTools(): ToolDef[] {
-  return [CALC_TOOL, ...FILE_TOOLS, ...RUN_TOOLS]
+export function baseTools(timeZone?: string): ToolDef[] {
+  return [CALC_TOOL, quickSearchTool(), weatherTool(fetch, timeZone), ...FILE_TOOLS, ...RUN_TOOLS]
 }
 
 export { WEBPAGE_TOOL }
+export { quickSearchTool, weatherTool } from './schnell'
 export { HARD_MAX_STEPS, MAX_STEPS, ToolRunner } from './runner'
 export type { ToolContext, ToolDef, ConfirmRequest, InteractionRequest, ParamProp } from './types'

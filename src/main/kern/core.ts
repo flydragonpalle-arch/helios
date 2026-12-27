@@ -13,7 +13,7 @@ import { buildSystemPrompt, conversationFor } from '../persoenlichkeit/prompt'
 import { ProviderError, type Provider } from '../gehirn/types'
 import type { ChatStore, SettingsStore } from '../speicher/store'
 import type { VaultService } from '../obsidian/vault'
-import { baseTools, ToolRunner, type InteractionRequest, type ToolContext, type ToolDef } from '../werkzeuge'
+import { baseTools, ToolRunner, WEBPAGE_TOOL, type InteractionRequest, type ToolContext, type ToolDef } from '../werkzeuge'
 import type { HeliosMcpServer } from '../werkzeuge/mcpServer'
 import { PlanTracker, planTools } from '../planung/plan'
 import { ProjectFiles } from '../projekte/projekte'
@@ -233,6 +233,8 @@ export class HeliosCore {
 
     const s = this.settings.get()
     const providerId = s.provider
+    /** Tempo schnell (Standard): eigene Schnellsuche, schnelleres Modell, knappe Regeln */
+    const fast = (s.tempo ?? 'schnell') === 'schnell'
     if (providerId === 'gemini' && !chat.geminiConsent) {
       return {
         ok: false,
@@ -308,7 +310,9 @@ export class HeliosCore {
           log: (level, text) => this.log(level, text)
         }
         const tools = [
-          ...baseTools(),
+          ...baseTools(this.tz()),
+          // Tempo schnell mit Claude: Seiten liest Helios selbst statt WebFetch
+          ...(fast && providerId === 'claude-code' ? [WEBPAGE_TOOL] : []),
           ...(provider.extraTools?.() ?? []),
           ...planTools(tracker, () => runner?.block('Der Plan wurde abgelehnt. Benutze keine Werkzeuge mehr, antworte nur noch.')),
           ...(vaultOk
@@ -357,6 +361,7 @@ export class HeliosCore {
         google: runner && this.toolEnv?.google?.connected() ? { email: this.toolEnv.google.default()?.email ?? s.google.email, accounts: this.toolEnv.google.promptInfo() } : undefined,
         timeZone: this.tz(),
         auto,
+        fast,
         extraRules: runner
           ? [...(this.toolEnv?.extensions ?? []).map((x) => x.rules?.({ auto }) ?? null), this.toolEnv?.team ? TEAM_RULES : null].filter((x): x is string => !!x)
           : []
@@ -376,7 +381,8 @@ export class HeliosCore {
         },
         onUsage: (u) => this.emit('usage', u),
         tools: runner,
-        mcpUrl: session?.url
+        mcpUrl: session?.url,
+        fast
       })
       const { text: visible, proposals } = extractProposals(answer)
       reply.text = visible

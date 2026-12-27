@@ -13,13 +13,13 @@ import { AutoPage } from './zentrale/AutoPage'
 import { TresorPage } from './zentrale/TresorPage'
 import type { OrbMood } from './avatar/Orb3D'
 import type { CommandId } from './befehle/befehle'
-import { ANIMATIONS, FullSheet, HelpCard, HistoryCard, PanelDrawer, Picker, PROVIDERS, UsageCard } from './befehle/Overlays'
+import { ANIMATIONS, TEMPOS, FullSheet, HelpCard, HistoryCard, PanelDrawer, Picker, PROVIDERS, UsageCard } from './befehle/Overlays'
 import { cleanError } from './hilfen/errors'
 import { ProjectView } from './projekte/ProjectView'
 
 type View = 'chat' | 'settings' | 'about'
 /** Kleine Fenster, die ein Befehl öffnet */
-type Overlay = null | 'history' | 'panel' | 'ai' | 'animation' | 'usage' | 'help'
+type Overlay = null | 'history' | 'panel' | 'ai' | 'animation' | 'usage' | 'help' | 'speed'
 
 const STATUS: Record<AgentState, string> = { idle: 'bereit', thinking: 'denkt', tool: 'arbeitet', confirm: 'wartet auf dich' }
 
@@ -272,6 +272,12 @@ export function App() {
         if (hit) { void update({ animation: hit.id }); return }
         setOverlay('animation'); return
       }
+      case 'speed': {
+        const a = arg.replace('ü', 'ue')
+        const hit = TEMPOS.find((x) => a && (x.id.startsWith(a) || x.label.toLowerCase().replace('ü', 'ue').startsWith(a) || (a === 'fast' && x.id === 'schnell') || (a === 'slow' && x.id === 'gruendlich')))
+        if (hit) { void update({ tempo: hit.id }); return }
+        setOverlay('speed'); return
+      }
       case 'stocks': setOverlay(null); setCenter('boerse'); return
       case 'auto': setOverlay(null); setCenter('auto'); return
       case 'vault': setOverlay(null); setCenter('tresor'); return
@@ -297,6 +303,7 @@ export function App() {
       <ChatView
         chat={shownChat}
         projectName={projectName}
+        tempo={settings.tempo ?? 'schnell'}
         provider={settings.provider}
         state={state}
         busy={busy}
@@ -369,6 +376,7 @@ export function App() {
       )}
       {overlay === 'ai' && <Picker title="Gehirn wählen" options={PROVIDERS} value={settings.provider} onPick={(id) => { if (!busy) void update({ provider: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
       {overlay === 'animation' && <Picker title="Animation" options={ANIMATIONS} value={settings.animation} onPick={(id) => { void update({ animation: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
+      {overlay === 'speed' && <Picker title="Tempo" options={TEMPOS} value={settings.tempo ?? 'schnell'} onPick={(id) => { void update({ tempo: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
       {overlay === 'usage' && <UsageCard usage={usage} provider={settings.provider} onClose={() => setOverlay(null)} />}
       {overlay === 'help' && <HelpCard onClose={() => setOverlay(null)} />}
 

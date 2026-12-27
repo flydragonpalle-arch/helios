@@ -15,7 +15,7 @@ export interface Spezialist {
   rolle: string
 }
 
-const LESEN = ['websuche', 'webseite_lesen', 'rechnen']
+const LESEN = ['websuche', 'webseite_lesen', 'schnellsuche', 'wetter', 'rechnen']
 const DATEIEN_LESEN = ['datei_lesen', 'dateien_suchen', 'ordner_auflisten']
 
 export const SPEZIALISTEN: Record<SpezialistId, Spezialist> = {

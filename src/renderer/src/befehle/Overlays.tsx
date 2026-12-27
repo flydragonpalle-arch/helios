@@ -2,7 +2,7 @@
 // und der Rahmen für ganze Seiten (/stocks, /auto, /vault, /projects).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AnimationLevel, ChatSummary, LogEntry, MemoryEntry, MemoryKind, Project, ProviderId, RotStatus, RoutineInfo, UsageInfo } from '../../../shared/types'
+import type { AnimationLevel, ChatSummary, LogEntry, MemoryEntry, MemoryKind, Project, ProviderId, RotStatus, RoutineInfo, Tempo, UsageInfo } from '../../../shared/types'
 import { RightPanel } from '../leisten/RightPanel'
 import { COMMANDS } from './befehle'
 
@@ -87,6 +87,10 @@ export function Picker<T extends string>({ title, options, value, onPick, onClos
 export const PROVIDERS: { id: ProviderId; label: string; sub: string }[] = [
   { id: 'claude-code', label: 'Claude Code', sub: 'dein Claude-Abo, alle Werkzeuge' },
   { id: 'gemini', label: 'Gemini', sub: 'kostenlos, mit Tageslimit' }
+]
+export const TEMPOS: { id: Tempo; label: string; sub: string }[] = [
+  { id: 'schnell', label: 'Schnell', sub: 'eigene Schnellsuche, Sonnet, knapp · Recherche weniger gründlich' },
+  { id: 'gruendlich', label: 'Gründlich', sub: 'volle Websuche, Abo-Standardmodell · dauert länger' }
 ]
 export const ANIMATIONS: { id: AnimationLevel; label: string; sub: string }[] = [
   { id: 'calm', label: 'Ruhig', sub: 'Kugel steht still' },

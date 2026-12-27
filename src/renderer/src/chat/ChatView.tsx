@@ -25,6 +25,7 @@ export interface PendingConsent {
 interface Props {
   chat: Chat | null
   projectName: string
+  tempo: 'schnell' | 'gruendlich'
   provider: ProviderId
   state: AgentState
   busy: boolean
@@ -213,7 +214,7 @@ export function ChatView(p: Props) {
             <button type="submit" className="send" disabled={!draft.trim()} aria-label="Senden">↑</button>
           )}
         </div>
-        <div className="composer-foot">{cmdMode ? '↑↓ wählen · Tab ergänzen · ↵ öffnen · esc leeren' : `HELIOS · ${PROVIDER_LABEL[p.provider]} · ${p.projectName}`}</div>
+        <div className="composer-foot">{cmdMode ? '↑↓ wählen · Tab ergänzen · ↵ öffnen · esc leeren' : `HELIOS · ${PROVIDER_LABEL[p.provider]} · ${p.tempo === 'schnell' ? 'schnell' : 'gründlich'} · ${p.projectName}`}</div>
       </form>
     </main>
   )

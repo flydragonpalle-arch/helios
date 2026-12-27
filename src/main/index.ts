@@ -445,6 +445,7 @@ function sanitizeSettingsPatch(p: Partial<Settings>): Partial<Settings> {
   if (typeof p.setupDone === 'boolean') out.setupDone = p.setupDone
   if (p.provider === 'claude-code' || p.provider === 'gemini') out.provider = p.provider
   if (p.animation && ['calm', 'live', 'power', 'max'].includes(p.animation)) out.animation = p.animation
+  if (p.tempo === 'schnell' || p.tempo === 'gruendlich') out.tempo = p.tempo
   if (p.vaultPath === null || typeof p.vaultPath === 'string') out.vaultPath = p.vaultPath ? path.resolve(p.vaultPath) : null
   if (p.claudeCode) out.claudeCode = { path: String(p.claudeCode.path ?? ''), model: String(p.claudeCode.model ?? '') } as Settings['claudeCode']
   if (p.gemini) out.gemini = { model: String(p.gemini.model ?? ''), sendMemory: Boolean(p.gemini.sendMemory) } as Settings['gemini']

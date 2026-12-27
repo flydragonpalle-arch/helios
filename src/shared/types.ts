@@ -3,6 +3,8 @@
 export type ProviderId = 'claude-code' | 'gemini'
 
 export type AnimationLevel = 'calm' | 'live' | 'power' | 'max'
+/** Stufe 6b: schnell = eigene Schnellsuche, schnelleres Modell, knappe Antworten; gruendlich = wie vorher */
+export type Tempo = 'schnell' | 'gruendlich'
 
 /** Zustand des Avatars: bestimmt Farbe und Tempo der Animation. */
 export type AgentState = 'idle' | 'thinking' | 'tool' | 'confirm'
@@ -19,6 +21,8 @@ export interface Settings {
   setupDone: boolean
   provider: ProviderId
   animation: AnimationLevel
+  /** fehlt bei alten Einstellungen = schnell */
+  tempo?: Tempo
   vaultPath: string | null
   claudeCode: {
     /** Pfad zur claude-Datei; leer = automatisch suchen. */

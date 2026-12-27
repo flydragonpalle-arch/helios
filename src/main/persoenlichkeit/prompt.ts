@@ -1,7 +1,7 @@
 // Baut den System-Prompt und den Gesprächsverlauf für die Anbieter.
 
 import type { AnswerDepth, ChatMessage, MemoryEntry } from '../../shared/types'
-import { AUTO_RUN_RULES, GOOGLE_RULES, LEARN_MODE_RULES, NO_TOOL_RULES, NO_VAULT_PROJECT_RULES, PLAN_RULES, PROJECT_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
+import { AUTO_RUN_RULES, FAST_RULES, GOOGLE_RULES, LEARN_MODE_RULES, NO_TOOL_RULES, NO_VAULT_PROJECT_RULES, PLAN_RULES, PROJECT_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
 
 export interface PromptContext {
   rules: string
@@ -24,6 +24,8 @@ export interface PromptContext {
   timeZone?: string
   /** Lauf einer Automatisierung (ohne den Nutzer) */
   auto?: boolean
+  /** Tempo schnell (Stufe 6b) */
+  fast?: boolean
   /** Regeln weiterer Bausteine (Tresor, Börse, Automatisierung) */
   extraRules?: string[]
 }
@@ -55,6 +57,7 @@ function isoDate(d: Date): string {
 
 export function buildSystemPrompt(ctx: PromptContext): string {
   const parts = [ctx.rules.trim(), SYSTEM_RULES.trim(), (ctx.tools ? TOOL_RULES : NO_TOOL_RULES).trim()]
+  if (ctx.tools && ctx.fast) parts.push(FAST_RULES.trim())
   if (ctx.tools) parts.push(PLAN_RULES.trim(), (ctx.vault ? PROJECT_RULES : NO_VAULT_PROJECT_RULES).trim())
   if (ctx.tools && ctx.google) parts.push(GOOGLE_RULES.trim())
   if (ctx.tools) for (const r of ctx.extraRules ?? []) parts.push(r.trim())

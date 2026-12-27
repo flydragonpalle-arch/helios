@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: Settings = {
   setupDone: false,
   provider: 'claude-code',
   animation: 'power',
+  tempo: 'schnell',
   vaultPath: null,
   claudeCode: { path: '', model: '' },
   gemini: { model: DEFAULT_GEMINI_MODEL, sendMemory: false },

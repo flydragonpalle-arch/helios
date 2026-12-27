@@ -13,6 +13,8 @@ export interface ProviderRequest {
   tools?: ToolRunner
   /** Nur Claude Code: Adresse der lokalen Werkzeug-Schnittstelle (MCP). */
   mcpUrl?: string
+  /** Tempo schnell: schnelleres Modell, nur die Claude-Websuche als Reserve (Stufe 6b) */
+  fast?: boolean
 }
 
 export interface Provider {
