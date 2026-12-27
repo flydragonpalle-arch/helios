@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
-  AgentState, AnswerDepth, Chat, ChatSummary, RotStatus, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind, Plan, QuizItem, Settings, TeamMember, ToolStep, UsageInfo
+  AgentState, AnswerDepth, Chat, ChatSummary, RotStatus, RoutineInfo, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind, Plan, QuizItem, Settings, TeamMember, ToolStep, UsageInfo
 } from '../../shared/types'
 import { helios } from './api'
 import { ChatView, type PendingConsent } from './chat/ChatView'
 import { SettingsView } from './einstellungen/SettingsView'
 import { SetupView } from './einstellungen/SetupView'
 import { AboutView } from './ueber-helios/AboutView'
-import { RightPanel } from './leisten/RightPanel'
-import { Sidebar, type Center } from './leisten/Sidebar'
+import type { Center } from './leisten/Sidebar'
 import { BoersePage } from './zentrale/BoersePage'
 import { AutoPage } from './zentrale/AutoPage'
 import { TresorPage } from './zentrale/TresorPage'
-import { TopBar } from './leisten/TopBar'
+import type { OrbMood } from './avatar/Orb3D'
+import type { CommandId } from './befehle/befehle'
+import { ANIMATIONS, FullSheet, HelpCard, HistoryCard, PanelDrawer, Picker, PROVIDERS, UsageCard } from './befehle/Overlays'
 import { cleanError } from './hilfen/errors'
 import { ProjectView } from './projekte/ProjectView'
 
 type View = 'chat' | 'settings' | 'about'
+/** Kleine Fenster, die ein Befehl öffnet */
+type Overlay = null | 'history' | 'panel' | 'ai' | 'animation' | 'usage' | 'help'
+
+const STATUS: Record<AgentState, string> = { idle: 'bereit', thinking: 'denkt', tool: 'arbeitet', confirm: 'wartet auf dich' }
 
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -32,10 +37,12 @@ export function App() {
   const [interaction, setInteraction] = useState<Interaction | null>(null)
   const [center, setCenter] = useState<Center>('chat')
   const [rot, setRot] = useState<RotStatus | null>(null)
-  const [zentrale, setZentrale] = useState<{ boerse: number; auto: number }>({ boerse: 0, auto: 0 })
+  const [routines, setRoutines] = useState<RoutineInfo[]>([])
+  const [overlay, setOverlay] = useState<Overlay>(null)
+  /** kurzes Aufleuchten der Kugel: grün nach einer Antwort, rot bei Fehler */
+  const [flash, setFlash] = useState<{ mood: OrbMood; until: number } | null>(null)
   const [projectRefresh, setProjectRefresh] = useState(0)
   const [dueCards, setDueCards] = useState(0)
-  const [googleConnected, setGoogleConnected] = useState(false)
   const [busy, setBusy] = useState(false)
   const [logs, setLogs] = useState<LogEntry[]>([])
   const [memory, setMemory] = useState<MemoryEntry[]>([])
@@ -54,7 +61,6 @@ export function App() {
     if (st.agentFolderReady) setMemory(await helios().memory.list())
     else setMemory([])
     setDueCards(st.agentFolderReady ? await helios().learn.due() : 0)
-    setGoogleConnected((await helios().google.status()).connected)
   }, [])
 
   useEffect(() => {
@@ -64,12 +70,10 @@ export function App() {
     void refreshChats()
     void refreshVault()
     void api.rot.status().then(setRot)
-    void api.boerse.data().then((d) => setZentrale((z) => ({ ...z, boerse: d.watchlist.length })))
-    void api.auto.list().then((l) => setZentrale((z) => ({ ...z, auto: l.filter((r) => r.aktiv).length })))
+    void api.auto.list().then(setRoutines)
     const off = [
       api.on('rot:changed', setRot),
-      api.on('boerse:changed', (d) => setZentrale((z) => ({ ...z, boerse: d.watchlist.length }))),
-      api.on('auto:changed', (l) => setZentrale((z) => ({ ...z, auto: l.filter((r) => r.aktiv).length }))),
+      api.on('auto:changed', () => void api.auto.list().then(setRoutines)),
       api.on('agent:state', (e) => {
         setState(e.state)
         setStateDetail(e.detail)
@@ -106,7 +110,11 @@ export function App() {
       }),
       api.on('learn:changed', (e) => setDueCards(e.due)),
       api.on('agent:done', (e) => {
-        if (e.chatId === chatRef.current?.id) setChat(e.chat)
+        if (e.chatId === chatRef.current?.id) {
+          setChat(e.chat)
+          const last = e.chat.messages[e.chat.messages.length - 1]
+          setFlash({ mood: last?.error ? 'fehler' : 'fertig', until: Date.now() + (last?.error ? 2600 : 1600) })
+        }
         void refreshChats()
       }),
       api.on('log:entry', (l) => setLogs((prev) => [...prev.slice(-299), l])),
@@ -115,6 +123,16 @@ export function App() {
     ]
     return () => off.forEach((f) => f())
   }, [refreshChats, refreshVault])
+
+  useEffect(() => {
+    if (!flash) return
+    const t = setTimeout(() => setFlash(null), Math.max(0, flash.until - Date.now()))
+    return () => clearTimeout(t)
+  }, [flash])
+
+  useEffect(() => {
+    if (notice) setFlash({ mood: 'fehler', until: Date.now() + 2600 })
+  }, [notice])
 
   if (!settings) return <div className="loading">Helios startet …</div>
 
@@ -226,51 +244,88 @@ export function App() {
 
   const projectName = settings.projects.find((p) => p.id === settings.activeProjectId)?.name ?? 'Allgemein'
   const shownChat = chat && chat.projectId === settings.activeProjectId ? chat : null
+  const openNote = (rel: string) => void helios().vault.openNote(rel).catch((e) => setNotice(cleanError(e)))
+  const closeAll = () => { setOverlay(null); setCenter('chat') }
+
+  const mood: OrbMood = interaction || consent ? 'wartet'
+    : state === 'thinking' ? 'denkt'
+    : state === 'tool' ? 'arbeitet'
+    : state === 'confirm' ? 'wartet'
+    : flash?.mood ?? (busy ? 'denkt' : 'bereit')
+  const statusText = flash && !busy ? (flash.mood === 'fertig' ? 'fertig' : 'fehler') : (stateDetail && state !== 'idle' ? stateDetail : STATUS[state])
+
+  /** Ein Befehl aus dem Eingabefeld (/settings, /history …) */
+  const runCommand = (id: CommandId, arg: string) => {
+    setNotice('')
+    switch (id) {
+      case 'new': closeAll(); newChat(); return
+      case 'settings': closeAll(); setView('settings'); return
+      case 'about': closeAll(); setView('about'); return
+      case 'history': case 'panel': case 'usage': case 'help': setCenter('chat'); setOverlay(id); return
+      case 'ai': {
+        const hit = PROVIDERS.find((x) => arg && (x.id.startsWith(arg) || x.label.toLowerCase().startsWith(arg)))
+        if (hit && !busy) { void update({ provider: hit.id }); return }
+        setOverlay('ai'); return
+      }
+      case 'animation': {
+        const hit = ANIMATIONS.find((x) => arg && (x.id.startsWith(arg) || x.label.toLowerCase().startsWith(arg)))
+        if (hit) { void update({ animation: hit.id }); return }
+        setOverlay('animation'); return
+      }
+      case 'stocks': setOverlay(null); setCenter('boerse'); return
+      case 'auto': setOverlay(null); setCenter('auto'); return
+      case 'vault': setOverlay(null); setCenter('tresor'); return
+      case 'projects': setOverlay(null); setCenter('projekt'); return
+      case 'learn': closeAll(); void send('Frag mich bitte meine fälligen Karteikarten ab.'); return
+      case 'explain':
+        if (!chatRef.current) { setNotice('Erklär-Modus geht pro Chat: schreib erst eine Nachricht, dann /explain.'); return }
+        void setLearnMode(!chatRef.current.learnMode); return
+      case 'obsidian':
+        if (shownChat?.notePath) openNote(shownChat.notePath)
+        else setNotice('Dieser Chat hat noch keine Obsidian-Notiz.')
+        return
+      case 'lock': void helios().rot.lock().then(setRot); return
+    }
+  }
+
+  const rotOpen = !!rot?.setUp && rot.windowLeft > 0
 
   return (
-    <div className={`app lv-${settings.animation} st-${state}`}>
-      <div className="scanlines" aria-hidden="true" />
-      <TopBar
-        settings={settings}
-        usage={usage}
+    <div className={`app lv-${settings.animation}`}>
+      <div className="drag-strip" aria-hidden="true" />
+      {rotOpen && <button className="rot-float" onClick={() => runCommand('lock', '')} title="Masterpasswort gilt noch. Klick: sofort sperren">Rot offen · sperren</button>}
+      <ChatView
+        chat={shownChat}
+        projectName={projectName}
+        provider={settings.provider}
+        state={state}
         busy={busy}
-        onProvider={(p) => void update({ provider: p })}
-        onAnimation={(a) => void update({ animation: a })}
-        onToggleLeft={() => void update({ leftPanelOpen: !settings.leftPanelOpen })}
-        onToggleRight={() => void update({ rightPanelOpen: !settings.rightPanelOpen })}
-        rot={rot}
-        onLockRot={() => void helios().rot.lock().then(setRot)}
+        streaming={streaming}
+        liveSteps={liveSteps}
+        livePlan={livePlan}
+        liveQuiz={liveQuiz}
+        liveTeam={liveTeam}
+        interaction={interaction}
+        consent={consent}
+        notice={notice}
+        mood={mood}
+        animation={settings.animation}
+        statusText={statusText}
+        userName=""
+        onSend={(t, d) => void send(t, d)}
+        onCancel={() => void helios().chats.cancel()}
+        onConsent={(y) => void answerConsent(y)}
+        onAnswer={answer}
+        onProposal={(m, p, a, k) => void respondProposal(m, p, a, k)}
+        onOpenNote={openNote}
+        onCommand={runCommand}
       />
-      <div className="cols">
-        {settings.leftPanelOpen && (
-          <Sidebar
-            settings={settings}
-            state={state}
-            stateDetail={stateDetail}
-            chats={chats}
-            activeChatId={shownChat?.id ?? null}
-            onNewChat={newChat}
-            onOpenChat={(id) => void openChat(id)}
-            onSelectProject={(id) => { if (!busy) { void update({ activeProjectId: id }); setChat(null); setProjectRefresh((n) => n + 1) } }}
-            onAddProject={async (name) => { setSettings(await helios().projects.add(name)); setChat(null) }}
-            onOpenSettings={() => setView('settings')}
-            onOpenAbout={() => setView('about')}
-            center={center}
-            onShowProject={() => setCenter('projekt')}
-            dueCards={dueCards}
-            onReviewCards={() => void send('Frag mich bitte meine fälligen Karteikarten ab.')}
-            googleConnected={googleConnected}
-            zentrale={{ ...zentrale, tresor: rot?.setUp ? rot.entries.length : null }}
-            onShowZentrale={(c) => { setView('chat'); setCenter(c) }}
-          />
-        )}
-        {center === 'boerse' ? (
-          <BoersePage busy={busy} onAsk={(t) => void askNew(t)} />
-        ) : center === 'auto' ? (
-          <AutoPage busy={busy} onAsk={(t) => void askNew(t)} onOpenChat={(id) => void openChat(id)} onOpenNote={(rel) => void helios().vault.openNote(rel).catch((e) => setNotice(cleanError(e)))} />
-        ) : center === 'tresor' ? (
-          <TresorPage onOpenSettings={() => setView('settings')} />
-        ) : center === 'projekt' ? (
+
+      {center === 'boerse' && <FullSheet onClose={() => setCenter('chat')}><BoersePage busy={busy} onAsk={(t) => { setCenter('chat'); void askNew(t) }} /></FullSheet>}
+      {center === 'auto' && <FullSheet onClose={() => setCenter('chat')}><AutoPage busy={busy} onAsk={(t) => { setCenter('chat'); void askNew(t) }} onOpenChat={(id) => void openChat(id)} onOpenNote={openNote} /></FullSheet>}
+      {center === 'tresor' && <FullSheet onClose={() => setCenter('chat')}><TresorPage onOpenSettings={() => { setCenter('chat'); setView('settings') }} /></FullSheet>}
+      {center === 'projekt' && (
+        <FullSheet onClose={() => setCenter('chat')}>
           <ProjectView
             projectId={settings.activeProjectId}
             projectName={projectName}
@@ -278,45 +333,45 @@ export function App() {
             refreshKey={projectRefresh}
             onShowChat={() => setCenter('chat')}
             onOpenChat={(id) => void openChat(id)}
-            onOpenNote={(rel) => void helios().vault.openNote(rel).catch((e) => setNotice(cleanError(e)))}
-            onOpenSettings={() => setView('settings')}
+            onOpenNote={openNote}
+            onOpenSettings={() => { setCenter('chat'); setView('settings') }}
           />
-        ) : (
-        <ChatView
-          chat={shownChat}
-          projectName={projectName}
+        </FullSheet>
+      )}
+
+      {overlay === 'panel' && (
+        <PanelDrawer
+          logs={logs}
+          memory={memory}
+          vaultReady={vaultReady}
+          routines={routines}
+          usage={usage}
           provider={settings.provider}
-          state={state}
-          busy={busy}
-          streaming={streaming}
-          liveSteps={liveSteps}
-          livePlan={livePlan}
-          liveQuiz={liveQuiz}
-          liveTeam={liveTeam}
-          interaction={interaction}
-          consent={consent}
-          notice={notice}
-          onSend={(t, d) => void send(t, d)}
-          onCancel={() => void helios().chats.cancel()}
-          onConsent={(y) => void answerConsent(y)}
-          onAnswer={answer}
-          onProposal={(m, p, a, k) => void respondProposal(m, p, a, k)}
-          onOpenNote={(rel) => void helios().vault.openNote(rel).catch((e) => setNotice(cleanError(e)))}
-          onLearnMode={(on) => void setLearnMode(on)}
-          onShowProject={() => setCenter('projekt')}
+          rot={rot}
+          dueCards={dueCards}
+          onAddMemory={async (k, t) => setMemory(await helios().memory.add(k, t))}
+          onEditMemory={async (e, t) => setMemory(await helios().memory.edit(e, t))}
+          onOpenSettings={() => { setOverlay(null); setView('settings') }}
+          onCommand={(c) => { setOverlay(null); runCommand(c, '') }}
+          onClose={() => setOverlay(null)}
         />
-        )}
-        {settings.rightPanelOpen && (
-          <RightPanel
-            logs={logs}
-            memory={memory}
-            vaultReady={vaultReady}
-            onAddMemory={async (k, t) => setMemory(await helios().memory.add(k, t))}
-            onEditMemory={async (e, t) => setMemory(await helios().memory.edit(e, t))}
-            onOpenSettings={() => setView('settings')}
-          />
-        )}
-      </div>
+      )}
+      {overlay === 'history' && (
+        <HistoryCard
+          chats={chats}
+          projects={settings.projects}
+          activeProjectId={settings.activeProjectId}
+          activeChatId={shownChat?.id ?? null}
+          onOpen={(id) => { setOverlay(null); void openChat(id) }}
+          onProject={(id) => { if (!busy) { void update({ activeProjectId: id }); setChat(null); setProjectRefresh((n) => n + 1) } }}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay === 'ai' && <Picker title="Gehirn wählen" options={PROVIDERS} value={settings.provider} onPick={(id) => { if (!busy) void update({ provider: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
+      {overlay === 'animation' && <Picker title="Animation" options={ANIMATIONS} value={settings.animation} onPick={(id) => { void update({ animation: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
+      {overlay === 'usage' && <UsageCard usage={usage} provider={settings.provider} onClose={() => setOverlay(null)} />}
+      {overlay === 'help' && <HelpCard onClose={() => setOverlay(null)} />}
+
       {view === 'settings' && <SettingsView settings={settings} onSettings={(s) => { setSettings(s); void refreshVault() }} onClose={() => { setView('chat'); void refreshVault() }} />}
       {view === 'about' && <AboutView onClose={() => setView('chat')} />}
       {!settings.setupDone && <SetupView settings={settings} onSettings={(s) => { setSettings(s); void refreshVault() }} onDone={() => void refreshVault()} />}

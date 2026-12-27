@@ -1,6 +1,7 @@
 # Leisten
 
-- `TopBar.tsx`: obere Leiste mit Gehirn-Schalter, Abo-Anzeige, Animationsstufe
-- `Sidebar.tsx`: linke Leiste mit Avatar, Projekten, Verlauf, Werkzeugen, Einstellungen
-- `RightPanel.tsx`: rechte Leiste mit Aktivitätsprotokoll und Gedächtnis
-- `leisten.css`: Aussehen aller drei
+Seit Stufe 6 gibt es keine festen Leisten mehr; alles öffnet sich über Befehle (`befehle/`).
+
+- `RightPanel.tsx`: Aktivitätsprotokoll und Gedächtnis, steckt in der Seitenleiste von `/panel`
+- `Sidebar.tsx`: alte linke Leiste, wird nicht mehr angezeigt (exportiert noch den Typ `Center`)
+- `leisten.css`: Aussehen

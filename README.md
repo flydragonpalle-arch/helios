@@ -9,7 +9,7 @@ Persönlicher KI-Agent als Desktop-App für macOS.
 - Stufen: [docs/stufen/](docs/stufen/)
 - Vorschau: [docs/vorschau/](docs/vorschau/)
 
-## Stand: Stufe 5b (Plus500-Order-Zettel)
+## Stand: Stufe 6 (neues Design: Chat, 3D-Kugel, Befehle mit /)
 
 - Kommandozentrale mit Avatar, Projekten, Verlauf, Aktivitätsprotokoll und Gedächtnis
 - Chat im Terminal-Stil mit [+] mehr Details und [++] vollständige Analyse

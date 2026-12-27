@@ -1,24 +1,20 @@
-/* Farben und Zustände von Helios (Solar-Design).
-   Grund #0d0905 · Orange #ff9f1c · Gold #ffd166 · Türkis #5eead4 (Werkzeug) · Rot #ff5a4d (Bestätigung)
-   Hier änderst du das Farbschema. --c ist die aktuelle Zustandsfarbe, --d das Tempo des Zustands. */
+/* Farben von Helios (Stufe 6: Schwarz-Weiß).
+   Alles ist schwarz und weiß. Farbe zeigt nur die 3D-Kugel (avatar/Orb3D.tsx), je nach Zustand.
+   Rot bleibt für Fehler und Gefahr, Grün/Rot für Kurse. */
 
 :root {
-  --bg: #0d0905;
-  --bg2: #140e07;
-  --bg3: #1b130a;
-  --term: #070502;
-  --line: #3a2a16;
-  --ink: #fff3e0;
-  --muted: #c9b69a;
-  --orange: #ff9f1c;
-  --gold: #ffd166;
-  --teal: #5eead4;
-  --red: #ff5a4d;
-  --c: var(--orange);
+  --bg: #000000;
+  --bg2: #070707;
+  --bg3: #0e0e0e;
+  --term: #000000;
+  --line: #262626;
+  --ink: #ededed;
+  --muted: #8d8d8d;
+  --orange: #ffffff;
+  --gold: #ffffff;
+  --teal: #bdbdbd;
+  --red: #ff5a5a;
+  --c: #ffffff;
   --d: 3s;
   color-scheme: dark;
 }
-.st-idle { --c: #ff9f1c; --d: 3s; }
-.st-thinking { --c: #ffd166; --d: 0.9s; }
-.st-tool { --c: #5eead4; --d: 1.4s; }
-.st-confirm { --c: #ff5a4d; --d: 0.6s; }

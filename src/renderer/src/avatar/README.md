@@ -1,6 +1,4 @@
 # Avatar
 
-Energie-Kern mit Doppel-Orbit.
-
-- `Avatar.tsx`: Anzahl der Partikel, Größe, Zustandstexte (STATE_LABEL)
-- `avatar.css`: Aussehen von Kern und Partikeln. Die Bewegung steht in `aussehen/animationen.css`.
+- `Orb3D.tsx` (Stufe 6): die 3D-Kugel in der Mitte (three.js). Farben je Zustand in `MOOD_COLOR`, Tempo in `MOOD_SPEED` und `LEVEL_SPEED`. Ohne WebGL eine flache Ersatzkugel.
+- `Avatar.tsx`, `avatar.css`: alter flacher Doppel-Orbit, wird nicht mehr angezeigt

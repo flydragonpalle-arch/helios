@@ -70,6 +70,8 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Karteikarten: Abstände des Leitner-Systems | `lernen/karteikarten.ts` (INTERVALS) |
 | Quiz- und Karteikarten-Werkzeuge, Quiz-Ergebnisse | `lernen/werkzeuge.ts`, `lernen/lernen.ts` |
 | Google-Anmeldung, Berechtigungen (Scopes), Abmelden | `google/verbindung.ts` (GOOGLE_SCOPES) |
+| Neues Design: 3D-Kugel, Befehle mit /, Fenster der Befehle | `avatar/Orb3D.tsx`, `befehle/befehle.ts`, `befehle/Overlays.tsx`, `befehle/befehle.css` |
+| Farben (schwarz-weiß) | `aussehen/farben.css`; Farben der Kugel in `avatar/Orb3D.tsx` (MOOD_COLOR) |
 | Plus500-Order-Zettel: Berechnung, Text, Hebel-Grenze | `boerse/zettel.ts`, Werkzeuge in `boerse/werkzeuge.ts`, Anzeige in `zentrale/BoersePage.tsx` |
 | Mehrere Google-Konten: Standardkonto, Auswahl per Name, IDs `k2/…`, Namensvorschlag | `google/konten.ts` |
 | Import der Client-Datei (Download-Ordner, Papierkorb) | `google/clientdatei.ts`, Handler `google:importClientFile` in `main/index.ts`, `GoogleSection.tsx` (ClientDatei) |

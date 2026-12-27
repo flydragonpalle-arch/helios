@@ -458,10 +458,10 @@ function createWindow(): void {
   win = new BrowserWindow({
     width: 1440,
     height: 920,
-    minWidth: 1000,
+    minWidth: 720,
     minHeight: 640,
     title: 'Helios',
-    backgroundColor: '#0d0905',
+    backgroundColor: '#000000',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     show: false,
     webPreferences: {

@@ -10,7 +10,9 @@ import { useKeys } from '../hilfen/tasten'
 import { PlanApproveBox, PlanBox } from '../planung/PlanBox'
 import { QuizBox, QuizHistory } from '../lernen/Quiz'
 import { CardsBox } from '../lernen/Karteikarten'
-import { CenterTabs } from '../projekte/CenterTabs'
+import { MOOD_COLOR, Orb3D, type OrbMood } from '../avatar/Orb3D'
+import { isCommand, parseCommand, suggest, type CommandId } from '../befehle/befehle'
+import type { AnimationLevel } from '../../../shared/types'
 
 const PROVIDER_LABEL: Record<ProviderId, string> = { 'claude-code': 'Claude Code', gemini: 'Gemini' }
 
@@ -45,8 +47,14 @@ interface Props {
   onAnswer: (id: string, answer: InteractionAnswer) => void
   onProposal: (messageId: string, proposalId: string, accept: boolean, kind: MemoryKind) => void
   onOpenNote: (rel: string) => void
-  onLearnMode: (on: boolean) => void
-  onShowProject: () => void
+  /** Farbe und Tempo der 3D-Kugel */
+  mood: OrbMood
+  animation: AnimationLevel
+  /** Text unter der Kugel, z. B. „recherchiert“ */
+  statusText: string
+  userName: string
+  /** Befehl aus dem Eingabefeld (/settings …) */
+  onCommand: (id: CommandId, arg: string) => void
 }
 
 export function ChatView(p: Props) {
@@ -64,44 +72,42 @@ export function ChatView(p: Props) {
     if (!p.busy) inputRef.current?.focus()
   }, [p.busy, p.chat?.id])
 
+  const [sel, setSel] = useState(0)
+  const cmdMode = isCommand(draft)
+  const sugg = cmdMode ? suggest(draft) : []
+  const runCommand = () => {
+    const exact = parseCommand(draft)
+    const pick = exact ?? (sugg[sel] ? { cmd: sugg[sel], arg: '' } : null)
+    if (!pick) return
+    p.onCommand(pick.cmd.id, pick.arg)
+    setDraft('')
+    setSel(0)
+  }
+
   const send = () => {
     const t = draft.trim()
-    if (!t || p.busy) return
+    if (!t) return
+    if (cmdMode) return runCommand()
+    if (p.busy) return
     p.onSend(t)
     setDraft('')
   }
+  const empty = messages.length === 0 && !p.streaming && !p.busy
 
   return (
-    <main className="center panel-glow">
-      <header className="center-head">
-        <div className="center-title">
-          <span className="ct-name">{p.chat?.title ?? 'Neuer Chat'}</span>
-          <span className="ct-sub">{p.projectName} · Gehirn: {PROVIDER_LABEL[p.provider]}{p.chat?.learnMode ? ' · Erklär-Modus' : ''}</span>
-        </div>
-        <div className="head-actions">
-          <button
-            className={`toggle-pill${p.chat?.learnMode ? ' on' : ''}`}
-            disabled={!p.chat || p.busy}
-            aria-pressed={!!p.chat?.learnMode}
-            title={p.chat ? 'Erklär-Modus: Helios gibt Hinweise und Fragen statt der fertigen Lösung' : 'Erst eine Nachricht schreiben'}
-            onClick={() => p.onLearnMode(!p.chat?.learnMode)}
-          >
-            Erklär-Modus {p.chat?.learnMode ? 'an' : 'aus'}
-          </button>
-          {p.chat?.notePath && (
-            <button className="ghost" onClick={() => p.onOpenNote(p.chat!.notePath!)}>In Obsidian öffnen</button>
-          )}
-          <CenterTabs view="chat" onChat={() => undefined} onProject={p.onShowProject} />
-        </div>
-      </header>
+    <main className={`center stage${empty ? ' is-empty' : ''}`}>
+      <div className="orb-wrap">
+        <Orb3D mood={p.mood} level={p.animation} className="orb" />
+        <div className="orb-status" style={{ ['--oc' as string]: MOOD_COLOR[p.mood] }}><span className="dot" />{p.statusText}{p.chat?.learnMode ? ' · Erklär-Modus' : ''}</div>
+        {empty && (
+          <>
+            <div className="hello">{p.userName ? `Was steht an, ${p.userName}?` : 'Was steht an?'}</div>
+            <div className="hint">Tipp <kbd>/</kbd> für Befehle · <kbd>/help</kbd> erklärt alles</div>
+          </>
+        )}
+      </div>
 
       <div className="term" role="log" aria-live="polite">
-        {messages.length === 0 && !p.streaming && (
-          <div className="term-empty">
-            <p><span className="pr-agent">helios &gt;</span> Bereit. Worum geht es?</p>
-            <p className="muted">Enter sendet, Shift+Enter macht eine neue Zeile. Unter jeder Antwort: [+] mehr Details, [++] vollständige Analyse.</p>
-          </div>
-        )}
         {messages.map((m) =>
           p.streaming?.messageId === m.id ? null : (
             <MessageRow
@@ -153,31 +159,61 @@ export function ChatView(p: Props) {
         <div ref={endRef} />
       </div>
 
-      <form className="prompt-line" onSubmit={(e) => { e.preventDefault(); send() }}>
-        <span className="pr-agent">&gt;</span>
-        <textarea
-          ref={inputRef}
-          data-prompt="true"
-          value={draft}
-          rows={Math.min(8, Math.max(1, draft.split('\n').length))}
-          placeholder={p.interaction ? 'Helios wartet auf deine Auswahl oben (Tasten gehen auch)' : p.busy ? 'Helios antwortet …' : 'nachricht eingeben'}
-          aria-label="Nachricht an Helios"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              send()
-            } else if (e.key === 'Escape' && p.busy) {
-              p.onCancel()
-            }
-          }}
-        />
-        {p.busy ? (
-          <button type="button" className="btn-no" onClick={p.onCancel}>[esc] abbrechen</button>
-        ) : (
-          <button type="submit" className="btn-send" disabled={!draft.trim()}>senden</button>
+      <form className="composer-wrap" onSubmit={(e) => { e.preventDefault(); send() }}>
+        {cmdMode && (
+          <div className="palette" role="listbox" aria-label="Befehle">
+            {sugg.length === 0 ? (
+              <div className="pal-none">Kein Befehl „{draft.trim()}“. <b>/help</b> zeigt alle.</div>
+            ) : (
+              sugg.slice(0, 9).map((c, i) => (
+                <button
+                  type="button"
+                  key={c.id}
+                  role="option"
+                  aria-selected={i === sel}
+                  className={`pal-row${i === sel ? ' on' : ''}`}
+                  onMouseEnter={() => setSel(i)}
+                  onClick={() => { p.onCommand(c.id, ''); setDraft(''); setSel(0) }}
+                >
+                  <b>/{c.id}</b><span>{c.label}</span>
+                </button>
+              ))
+            )}
+          </div>
         )}
-        {!p.busy && !draft && <span className="cursor idle" aria-hidden="true" />}
+        <div className="composer">
+          <textarea
+            ref={inputRef}
+            data-prompt="true"
+            value={draft}
+            rows={Math.min(8, Math.max(1, draft.split('\n').length))}
+            placeholder={p.interaction ? 'Helios wartet auf deine Auswahl oben (Tasten gehen auch)' : p.busy ? 'Helios antwortet … (Befehle mit / gehen trotzdem)' : 'Schreib Helios … oder / für Befehle'}
+            aria-label="Nachricht an Helios"
+            onChange={(e) => { setDraft(e.target.value); setSel(0) }}
+            onKeyDown={(e) => {
+              if (cmdMode && sugg.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault()
+                const n = Math.min(9, sugg.length)
+                setSel((x) => (x + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+              } else if (cmdMode && e.key === 'Tab' && sugg[sel]) {
+                e.preventDefault()
+                setDraft(`/${sugg[sel].id}`)
+              } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                send()
+              } else if (e.key === 'Escape') {
+                if (draft) setDraft('')
+                else if (p.busy) p.onCancel()
+              }
+            }}
+          />
+          {p.busy && !cmdMode ? (
+            <button type="button" className="send stop" onClick={p.onCancel} aria-label="Abbrechen" title="Abbrechen (Esc)">■</button>
+          ) : (
+            <button type="submit" className="send" disabled={!draft.trim()} aria-label="Senden">↑</button>
+          )}
+        </div>
+        <div className="composer-foot">{cmdMode ? '↑↓ wählen · Tab ergänzen · ↵ öffnen · esc leeren' : `HELIOS · ${PROVIDER_LABEL[p.provider]} · ${p.projectName}`}</div>
       </form>
     </main>
   )

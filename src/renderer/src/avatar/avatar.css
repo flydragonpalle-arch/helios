@@ -11,7 +11,7 @@
 .orbit .p.dim { opacity: 0.55; }
 .core {
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 35%, #ffffff, var(--c) 38%, #3a1d00 100%);
+  background: radial-gradient(circle at 38% 35%, #ffffff, var(--c) 38%, #1a1a1a 100%);
   box-shadow: 0 0 24px var(--c), 0 0 56px color-mix(in srgb, var(--c) 55%, transparent);
   transition: box-shadow 0.4s;
 }
