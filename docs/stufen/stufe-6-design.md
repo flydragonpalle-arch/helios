@@ -43,3 +43,42 @@ Alle Werkzeuge, Bestätigungen ([j]/[n]), Stufe Rot, Tresor, Team und Börse fun
 ## Nächster Schritt
 
 Helios im Handy-Browser: Helios läuft auf dem Mac, das Handy verbindet sich über Tailscale.
+
+# Stufe 6b: Tempo
+
+## Dein Wunsch
+
+Helios soll wesentlich schneller antworten, auch wenn die Recherche dafür weniger gründlich ist.
+
+## Was bremste (gemessen auf deinem Mac)
+
+| Teil | Zeit |
+|---|---|
+| Claude Code starten | 0,1 s |
+| Modell (Haiku, Sonnet, Opus) bei kurzer Antwort | 2–3 s, kaum Unterschied |
+| eine eingebaute Claude-Websuche | etwa 6 s, danach 3–5 s Lesen der langen Treffer |
+| Webseite über WebFetch | mehrere Sekunden (ein zweites Modell fasst zusammen) |
+
+## Was neu ist
+
+| Bereich | Wie es funktioniert |
+|---|---|
+| `schnellsuche` | Google-News-RSS (Schlagzeilen mit Datum und Quelle) und Wikipedia gleichzeitig, unter 1 s, kurze Treffer |
+| `wetter` | Open-Meteo: jetzt und bis 7 Tage, unter 1 s |
+| Tempo schnell (Standard) | Sonnet (außer du hast ein Modell eingetragen), Claude-Websuche nur als Reserve, Seiten liest Helios selbst, kein Plan/Team bei kleinen Fragen, knappe Antworten |
+| Tempo gründlich | wie vorher: Abo-Standardmodell, volle Websuche und WebFetch; die schnellen Werkzeuge gibt es auch hier |
+| `/speed` | Wählen; `/speed gründlich` oder `/speed schnell` wechselt direkt. Unter dem Eingabefeld steht, was gilt. |
+
+## Messung (echtes Claude, `tests/tempo.live.test.ts`)
+
+| Frage | schnell | gründlich |
+|---|---|---|
+| Wetter morgen in Hamburg | 3,3 s | 3,7 s |
+| Was gibt es Neues bei Nvidia? | 7,1 s | 32,6 s |
+| ETF in drei Sätzen | 2,3 s | 3,0 s |
+
+Vorher brauchte die Wetterfrage mit der Claude-Websuche 10–12 s und fand keine Vorhersage.
+
+## Grenzen
+
+Im Tempo schnell kennt Helios bei Nachrichten oft nur Schlagzeilen, nicht den ganzen Artikel. Dann sagt Helios das und schlägt `/speed gründlich` vor.

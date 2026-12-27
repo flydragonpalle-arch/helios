@@ -71,6 +71,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Quiz- und Karteikarten-Werkzeuge, Quiz-Ergebnisse | `lernen/werkzeuge.ts`, `lernen/lernen.ts` |
 | Google-Anmeldung, Berechtigungen (Scopes), Abmelden | `google/verbindung.ts` (GOOGLE_SCOPES) |
 | Neues Design: 3D-Kugel, Befehle mit /, Fenster der Befehle | `avatar/Orb3D.tsx`, `befehle/befehle.ts`, `befehle/Overlays.tsx`, `befehle/befehle.css` |
+| Tempo schnell/gründlich: Schnellsuche, Wetter, Modell, Regeln | `werkzeuge/schnell.ts`, `gehirn/claudeCode.ts` (FAST_MODEL), `persoenlichkeit/personality.ts` (FAST_RULES), Befehl `/speed` |
 | Farben (schwarz-weiß) | `aussehen/farben.css`; Farben der Kugel in `avatar/Orb3D.tsx` (MOOD_COLOR) |
 | Plus500-Order-Zettel: Berechnung, Text, Hebel-Grenze | `boerse/zettel.ts`, Werkzeuge in `boerse/werkzeuge.ts`, Anzeige in `zentrale/BoersePage.tsx` |
 | Mehrere Google-Konten: Standardkonto, Auswahl per Name, IDs `k2/…`, Namensvorschlag | `google/konten.ts` |
