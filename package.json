@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
+    "qrcode": "^1.5.4",
     "three": "^0.170.0"
   },
   "devDependencies": {
@@ -27,6 +28,7 @@
     "@fontsource/space-grotesk": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.11",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.170.0",

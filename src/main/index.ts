@@ -23,12 +23,17 @@ import { PLUS500_URL } from './boerse/zettel'
 import { AutoScheduler, AutoStore, nextRun } from './automatisierung'
 import { autoExtension, boerseExtension, rotExtension } from './kern/bausteine'
 import { safeFileName } from './obsidian/vault'
+import QRCode from 'qrcode'
+import { FernServer, type Handler } from './fern/server'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 let win: BrowserWindow | null = null
+/** Stufe 7: Handy-Zugang (Ereignisse gehen auch ans Handy) */
+let fern: FernServer | null = null
 
 const emit: Emit = (event, payload) => {
   if (win && !win.isDestroyed()) win.webContents.send(`helios:event:${event}`, payload)
+  fern?.broadcast(event, payload)
 }
 
 async function boot(): Promise<void> {
@@ -142,8 +147,10 @@ async function boot(): Promise<void> {
   scheduler.start()
   app.on('will-quit', () => scheduler.stop())
 
+  /** Alle Funktionen der Oberfläche; der Handy-Zugang nutzt dieselben (mit Sperrliste) */
+  const handlers = new Map<string, Handler>()
   const handle = <A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R> | R) => {
-    ipcMain.handle(`helios:${name}`, async (_e, ...args) => {
+    const wrapped = async (...args: unknown[]) => {
       try {
         return await fn(...(args as A))
       } catch (e) {
@@ -152,8 +159,38 @@ async function boot(): Promise<void> {
         if (e instanceof Error && typeof hint === 'string' && hint) throw new Error(`${e.message} ${hint}`)
         throw e
       }
-    })
+    }
+    handlers.set(name, wrapped)
+    ipcMain.handle(`helios:${name}`, (_e, ...args) => wrapped(...args))
   }
+
+  // Stufe 7: Handy-Zugang über Tailscale
+  fern = new FernServer({
+    file: path.join(data, 'handy.json'),
+    handlers,
+    staticDir: path.join(here, '../renderer'),
+    devUrl: process.env.ELECTRON_RENDERER_URL,
+    log: (t) => core.log('info', t)
+  })
+  await fern.load()
+  const fernInfo = async () => {
+    const f = fern!
+    const link = f.active ? await f.pairLink() : { url: null, address: null }
+    return {
+      active: f.active,
+      running: f.running,
+      address: link.address,
+      url: link.address ? link.url : null,
+      qr: link.address && link.url ? await QRCode.toDataURL(link.url, { margin: 1, width: 360, color: { dark: '#000000', light: '#ffffff' } }) : null,
+      devices: f.devices
+    }
+  }
+  if (fern.active) await fern.start().catch((e) => core.log('warn', `Handy-Zugang startet nicht: ${(e as Error).message}`))
+  app.on('will-quit', () => fern?.stop())
+  handle('fern:info', fernInfo)
+  handle('fern:setActive', async (on: boolean) => { await fern!.setActive(on === true); return fernInfo() })
+  handle('fern:newKey', async () => { await fern!.newKey(false); return fernInfo() })
+  handle('fern:removeDevice', async (id: string) => { await fern!.removeDevice(String(id)); return fernInfo() })
 
   handle('settings:get', () => settings.get())
   handle('settings:update', async (patch: Partial<Settings>) => {

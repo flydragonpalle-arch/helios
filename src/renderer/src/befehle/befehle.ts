@@ -4,7 +4,7 @@
 export type CommandId =
   | 'new' | 'settings' | 'history' | 'panel' | 'ai' | 'usage' | 'help'
   | 'stocks' | 'auto' | 'vault' | 'projects' | 'learn' | 'explain' | 'obsidian'
-  | 'animation' | 'lock' | 'about' | 'speed'
+  | 'animation' | 'lock' | 'about' | 'speed' | 'phone'
 
 export interface Command {
   id: CommandId
@@ -21,6 +21,7 @@ export const COMMANDS: Command[] = [
   { id: 'panel', label: 'Seitenleiste: Aktivität, Hintergrund, Gedächtnis, Abo', aliases: ['seite', 'leiste', 'sidebar', 'background', 'running', 'log', 'aktivität'], main: true },
   { id: 'ai', label: 'Gehirn wählen: Claude Code · Gemini', aliases: ['ki', 'brain', 'model', 'gehirn'], main: true },
   { id: 'speed', label: 'Tempo: schnell (Standard) oder gründlich', aliases: ['tempo', 'fast', 'schnell', 'gründlich', 'gruendlich'], main: true },
+  { id: 'phone', label: 'Handy: Helios am iPhone öffnen (Tailscale, QR-Code)', aliases: ['handy', 'iphone', 'mobile', 'remote', 'fern'], main: true },
   { id: 'usage', label: 'Abo: wie viel noch übrig ist', aliases: ['abo', 'limit', 'nutzung'], main: true },
   { id: 'help', label: 'Erklärung: was Helios kann, alle Befehle', aliases: ['hilfe', 'erklärung', 'erklaerung', 'commands', 'befehle', '?'], main: true },
   { id: 'new', label: 'Neuer Chat', aliases: ['neu', 'clear'], main: true },

@@ -282,6 +282,19 @@ export interface TeamMember {
   secs?: number
 }
 
+/** Stufe 7: Handy-Zugang */
+export interface FernInfo {
+  active: boolean
+  running: boolean
+  /** Tailscale-Adresse des Macs, null = Tailscale läuft nicht */
+  address: string | null
+  /** Kopplungs-Link (nur wenn Tailscale läuft) */
+  url: string | null
+  /** QR-Code des Links als Bild */
+  qr: string | null
+  devices: { id: string; name: string; added: string; seen: string }[]
+}
+
 export interface HeliosEvents {
   'agent:state': { chatId: string | null; state: AgentState; detail?: string }
   'agent:delta': { chatId: string; messageId: string; text: string }

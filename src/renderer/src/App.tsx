@@ -13,13 +13,13 @@ import { AutoPage } from './zentrale/AutoPage'
 import { TresorPage } from './zentrale/TresorPage'
 import type { OrbMood } from './avatar/Orb3D'
 import type { CommandId } from './befehle/befehle'
-import { ANIMATIONS, TEMPOS, FullSheet, HelpCard, HistoryCard, PanelDrawer, Picker, PROVIDERS, UsageCard } from './befehle/Overlays'
+import { ANIMATIONS, TEMPOS, PhoneCard, FullSheet, HelpCard, HistoryCard, PanelDrawer, Picker, PROVIDERS, UsageCard } from './befehle/Overlays'
 import { cleanError } from './hilfen/errors'
 import { ProjectView } from './projekte/ProjectView'
 
 type View = 'chat' | 'settings' | 'about'
 /** Kleine Fenster, die ein Befehl öffnet */
-type Overlay = null | 'history' | 'panel' | 'ai' | 'animation' | 'usage' | 'help' | 'speed'
+type Overlay = null | 'history' | 'panel' | 'ai' | 'animation' | 'usage' | 'help' | 'speed' | 'phone'
 
 const STATUS: Record<AgentState, string> = { idle: 'bereit', thinking: 'denkt', tool: 'arbeitet', confirm: 'wartet auf dich' }
 
@@ -261,7 +261,7 @@ export function App() {
       case 'new': closeAll(); newChat(); return
       case 'settings': closeAll(); setView('settings'); return
       case 'about': closeAll(); setView('about'); return
-      case 'history': case 'panel': case 'usage': case 'help': setCenter('chat'); setOverlay(id); return
+      case 'history': case 'panel': case 'usage': case 'help': case 'phone': setCenter('chat'); setOverlay(id); return
       case 'ai': {
         const hit = PROVIDERS.find((x) => arg && (x.id.startsWith(arg) || x.label.toLowerCase().startsWith(arg)))
         if (hit && !busy) { void update({ provider: hit.id }); return }
@@ -377,6 +377,7 @@ export function App() {
       {overlay === 'ai' && <Picker title="Gehirn wählen" options={PROVIDERS} value={settings.provider} onPick={(id) => { if (!busy) void update({ provider: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
       {overlay === 'animation' && <Picker title="Animation" options={ANIMATIONS} value={settings.animation} onPick={(id) => { void update({ animation: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
       {overlay === 'speed' && <Picker title="Tempo" options={TEMPOS} value={settings.tempo ?? 'schnell'} onPick={(id) => { void update({ tempo: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
+      {overlay === 'phone' && <PhoneCard web={document.documentElement.classList.contains('is-web')} onClose={() => setOverlay(null)} />}
       {overlay === 'usage' && <UsageCard usage={usage} provider={settings.provider} onClose={() => setOverlay(null)} />}
       {overlay === 'help' && <HelpCard onClose={() => setOverlay(null)} />}
 

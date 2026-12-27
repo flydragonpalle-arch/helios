@@ -2,9 +2,10 @@
 // und der Rahmen für ganze Seiten (/stocks, /auto, /vault, /projects).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AnimationLevel, ChatSummary, LogEntry, MemoryEntry, MemoryKind, Project, ProviderId, RotStatus, RoutineInfo, Tempo, UsageInfo } from '../../../shared/types'
+import type { AnimationLevel, ChatSummary, FernInfo, LogEntry, MemoryEntry, MemoryKind, Project, ProviderId, RotStatus, RoutineInfo, Tempo, UsageInfo } from '../../../shared/types'
 import { RightPanel } from '../leisten/RightPanel'
 import { COMMANDS } from './befehle'
+import { helios } from '../api'
 
 /** Esc schließt (nur das oberste Fenster, weil jedes eigene Fenster sich selbst registriert) */
 function useEsc(onClose: () => void) {
@@ -237,5 +238,67 @@ export function PanelDrawer(p: {
       </div>
       <RightPanel logs={p.logs} memory={p.memory} vaultReady={p.vaultReady} onAddMemory={p.onAddMemory} onEditMemory={p.onEditMemory} onOpenSettings={p.onOpenSettings} />
     </aside>
+  )
+}
+
+/** Stufe 7: Handy-Zugang über Tailscale (/phone) */
+export function PhoneCard({ onClose, web }: { onClose: () => void; web: boolean }) {
+  const [info, setInfo] = useState<FernInfo | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const run = (p: Promise<FernInfo>) => { setBusy(true); setErr(''); p.then(setInfo).catch((e: Error) => setErr(e.message)).finally(() => setBusy(false)) }
+  useEffect(() => { if (!web) run(helios().fern.info()) }, [web])
+  // Solange Tailscale noch fehlt: alle 4 s nachsehen
+  useEffect(() => {
+    if (web || !info?.active || info.address) return
+    const t = setInterval(() => void helios().fern.info().then(setInfo).catch(() => {}), 4000)
+    return () => clearInterval(t)
+  }, [web, info?.active, info?.address])
+  return (
+    <Card title="Handy" onClose={onClose}>
+      {web ? (
+        <p className="muted">Du bist schon am Handy. Geräte koppeln und den Zugang abschalten geht nur am Mac mit /phone.</p>
+      ) : !info ? (
+        <p className="muted">{err || 'Lädt …'}</p>
+      ) : !info.active ? (
+        <div className="phone-off">
+          <p>Öffne Helios im Browser deines iPhones. Helios und deine Daten bleiben auf dem Mac; das Handy ist nur Fenster.</p>
+          <p className="muted small">Verbindung nur über Tailscale (verschlüsselt, privat). Aus dem WLAN oder dem Internet ist Helios nicht erreichbar. Tresor, Masterpasswort und Google gehen nur am Mac.</p>
+          <button className="btn-white" disabled={busy} onClick={() => run(helios().fern.setActive(true))}>Handy-Zugang einschalten</button>
+        </div>
+      ) : !info.address ? (
+        <div className="phone-steps">
+          <p>Handy-Zugang ist an. Es fehlt noch Tailscale:</p>
+          <ol>
+            <li>Mac: <b>Tailscale</b> aus dem App Store laden, öffnen, anmelden.</li>
+            <li>iPhone: <b>Tailscale</b> aus dem App Store, mit demselben Konto anmelden.</li>
+          </ol>
+          <p className="muted small">Sobald Tailscale am Mac läuft, erscheint hier der QR-Code von selbst.</p>
+          <button className="link" onClick={() => void helios().openExternal('https://apps.apple.com/app/tailscale/id1475387142')}>Tailscale im App Store</button>
+        </div>
+      ) : (
+        <div className="phone-on">
+          {info.qr && <img className="phone-qr" src={info.qr} alt="QR-Code zum Koppeln" />}
+          <p>Mit der Kamera des iPhones scannen. Danach in Safari <b>Teilen › Zum Home-Bildschirm</b>, dann ist Helios eine App.</p>
+          <p className="muted small mono">{info.address}:7777</p>
+          {info.devices.length > 0 && (
+            <div className="phone-devs">
+              {info.devices.map((d) => (
+                <div key={d.id} className="phone-dev">
+                  <span>{d.name}</span>
+                  <span className="muted small">zuletzt {new Date(d.seen).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                  <button className="link" onClick={() => run(helios().fern.removeDevice(d.id))}>entfernen</button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="phone-actions">
+            <button className="link" disabled={busy} onClick={() => run(helios().fern.newKey())}>Neuer Code (alle Geräte abmelden)</button>
+            <button className="link" disabled={busy} onClick={() => run(helios().fern.setActive(false))}>Zugang ausschalten</button>
+          </div>
+        </div>
+      )}
+      {err && info && <p className="err-line">{err}</p>}
+    </Card>
   )
 }
