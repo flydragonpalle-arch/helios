@@ -23,6 +23,8 @@ export interface ToolContext {
   vaultPath: string | null
   /** Eigener Arbeitsordner für Code (im App-Ordner) */
   workDir: string
+  /** Stufe 8: ganzen Obsidian-Vault ohne Nachfrage lesen (nur bei Claude; bei Gemini gingen private Notizen an Google) */
+  vaultOpen?: boolean
   /** Weitere gesperrte Ordner, z. B. der App-Ordner mit den verschlüsselten Schlüsseln */
   blockedDirs: string[]
   /** Fragt den Nutzer (rote Box mit [j]/[n]). true = erlaubt. */

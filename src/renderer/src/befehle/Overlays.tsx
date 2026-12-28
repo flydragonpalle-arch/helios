@@ -302,3 +302,48 @@ export function PhoneCard({ onClose, web }: { onClose: () => void; web: boolean 
     </Card>
   )
 }
+
+/** Stufe 8: alte Chats aus dem Datenexport von Claude und ChatGPT nach Obsidian (/import) */
+export function ImportCard({ onClose, web }: { onClose: () => void; web: boolean }) {
+  const [files, setFiles] = useState<{ name: string; modified: string }[] | null>(null)
+  const [busy, setBusy] = useState('')
+  const [done, setDone] = useState<string[]>([])
+  const [err, setErr] = useState('')
+  useEffect(() => { if (!web) void helios().archiv.find().then(setFiles).catch(() => setFiles([])) }, [web])
+  const go = (src: string) => {
+    setBusy(src); setErr('')
+    helios().archiv.import(src)
+      .then((r) => r && setDone((d) => [...d, `${r.source}: ${r.total} Chats in ${r.folder} (${r.written} neu oder geändert)`]))
+      .catch((e: Error) => setErr(e.message))
+      .finally(() => setBusy(''))
+  }
+  return (
+    <Card title="Alte Chats importieren" onClose={onClose}>
+      {web ? <p className="muted">Den Import startest du am Mac mit /import.</p> : (
+        <div className="phone-steps">
+          <p>Jeder Chat wird eine eigene Notiz in Obsidian unter <b>Agent/Archiv/</b>. Danach findet Helios alles wieder.</p>
+          <ol>
+            <li><b>Claude:</b> claude.ai › Einstellungen › Datenschutz › <b>Daten exportieren</b>. Der Link kommt per Mail.</li>
+            <li><b>ChatGPT:</b> chatgpt.com › Einstellungen › Datenkontrollen › <b>Daten exportieren</b>. Der Link kommt per Mail.</li>
+            <li>Die ZIP-Dateien in den Download-Ordner laden. Sie erscheinen hier.</li>
+          </ol>
+          {files && files.length > 0 && (
+            <div className="phone-devs">
+              {files.map((f) => (
+                <div key={f.name} className="phone-dev">
+                  <span className="mono small">{f.name.length > 34 ? `${f.name.slice(0, 31)}…` : f.name}</span>
+                  <span className="muted small">{new Date(f.modified).toLocaleDateString('de-DE')}</span>
+                  <button className="link" disabled={!!busy} onClick={() => go(f.name)}>{busy === f.name ? 'läuft …' : 'importieren'}</button>
+                </div>
+              ))}
+            </div>
+          )}
+          {files && !files.length && <p className="muted small">Noch kein Export im Download-Ordner.</p>}
+          <button className="btn-white" disabled={!!busy} onClick={() => go('waehlen')}>{busy === 'waehlen' ? 'läuft …' : 'Datei wählen …'}</button>
+          {done.map((d) => <p key={d} className="small">✓ {d}</p>)}
+          {err && <p className="err-line">{err}</p>}
+        </div>
+      )}
+    </Card>
+  )
+}

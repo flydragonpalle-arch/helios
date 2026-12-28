@@ -4,7 +4,7 @@
 export type CommandId =
   | 'new' | 'settings' | 'history' | 'panel' | 'ai' | 'usage' | 'help'
   | 'stocks' | 'auto' | 'vault' | 'projects' | 'learn' | 'explain' | 'obsidian'
-  | 'animation' | 'lock' | 'about' | 'speed' | 'phone'
+  | 'animation' | 'lock' | 'about' | 'speed' | 'phone' | 'import'
 
 export interface Command {
   id: CommandId
@@ -26,6 +26,7 @@ export const COMMANDS: Command[] = [
   { id: 'help', label: 'Erklärung: was Helios kann, alle Befehle', aliases: ['hilfe', 'erklärung', 'erklaerung', 'commands', 'befehle', '?'], main: true },
   { id: 'new', label: 'Neuer Chat', aliases: ['neu', 'clear'], main: true },
   { id: 'stocks', label: 'Börse: Watchlist, Musterdepot, Order-Zettel', aliases: ['börse', 'boerse', 'depot', 'aktien'], main: true },
+  { id: 'import', label: 'Alte Chats von Claude und ChatGPT nach Obsidian holen', aliases: ['archiv', 'export', 'chatgpt', 'importieren'] },
   { id: 'auto', label: 'Automatisierungen', aliases: ['automatisierung', 'automation', 'routinen'] },
   { id: 'vault', label: 'Tresor (Stufe Rot)', aliases: ['tresor', 'passwörter'] },
   { id: 'projects', label: 'Projekt-Übersicht: Aufgaben, Notizen, Chats', aliases: ['projekt', 'projekte', 'project'] },

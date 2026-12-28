@@ -286,6 +286,7 @@ export class HeliosCore {
           signal: controller.signal,
           home: this.toolEnv.home,
           vaultPath: vaultOk ? s.vaultPath : null,
+          vaultOpen: providerId === 'claude-code',
           workDir: this.toolEnv.workDir,
           blockedDirs: this.toolEnv.blockedDirs,
           confirm: async (req) => {

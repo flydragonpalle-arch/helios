@@ -23,7 +23,7 @@ export const MAC_ONLY = new Set([
   'google:setClient', 'google:findClientFile', 'google:importClientFile', 'google:connect', 'google:cancel',
   'google:disconnect', 'google:rename', 'google:setDefault',
   'vault:choose', 'vault:setup', 'vault:openNote', 'secrets:setGeminiKey',
-  'app:openExternal', 'boerse:openPlus500', 'fern:info', 'fern:setActive', 'fern:newKey'
+  'app:openExternal', 'boerse:openPlus500', 'archiv:import', 'fern:info', 'fern:setActive', 'fern:newKey'
 ])
 
 /** Einstellungen, die das Handy nicht ändern darf (Pfade und Programme) */

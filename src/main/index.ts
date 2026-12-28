@@ -25,6 +25,7 @@ import { autoExtension, boerseExtension, rotExtension } from './kern/bausteine'
 import { safeFileName } from './obsidian/vault'
 import QRCode from 'qrcode'
 import { FernServer, type Handler } from './fern/server'
+import { findExports, loadExport, writeArchive } from './obsidian/archiv'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 let win: BrowserWindow | null = null
@@ -242,6 +243,26 @@ async function boot(): Promise<void> {
     core.log('info', created.length ? `Obsidian eingerichtet: ${created.length} Ordner/Dateien in Agent/ angelegt` : 'Obsidian: Agent/ war bereits eingerichtet')
     for (const p of settings.get().projects) await vault.ensureProjectFolder(p.name)
     return created
+  })
+  // Stufe 8: alte Chats aus Claude und ChatGPT (Datenexport) nach Obsidian
+  const downloads = path.join(os.homedir(), 'Downloads')
+  handle('archiv:find', () => findExports(downloads))
+  handle('archiv:import', async (source: string) => {
+    if (!(await vault.status()).agentFolderReady) throw new Error('Erst Obsidian einrichten (/settings › Obsidian).')
+    let file: string
+    if (source === 'waehlen') {
+      const r = await dialog.showOpenDialog(win!, { title: 'Datenexport von Claude oder ChatGPT wählen', properties: ['openFile', 'openDirectory'], filters: [{ name: 'Export', extensions: ['zip', 'json'] }] })
+      if (r.canceled || !r.filePaths[0]) return null
+      file = r.filePaths[0]
+    } else {
+      const name = path.basename(String(source))
+      if (!(await findExports(downloads)).some((x) => x.name === name)) throw new Error('Datei nicht gefunden.')
+      file = path.join(downloads, name)
+    }
+    const chats = await loadExport(file)
+    const res = await writeArchive(vault.agentPath(), chats)
+    core.log('info', `Archiv: ${res.total} Chats aus ${res.source} in ${res.folder} (${res.written} neu/geändert)`)
+    return res
   })
   handle('vault:openNote', async (rel: string) => {
     if (typeof rel !== 'string' || !rel.startsWith('Agent/')) throw new Error('Nur Notizen in Agent/ können geöffnet werden')

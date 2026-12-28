@@ -110,6 +110,12 @@ export function createApi(call: Call, subscribe: Subscribe) {
     check: (id: ProviderId) => call<ProviderCheck>('provider:check', id),
     geminiModels: () => call<string[]>('gemini:models')
   },
+  /** Stufe 8: alte Chats (Claude, ChatGPT) nach Obsidian */
+  archiv: {
+    find: () => call<{ name: string; modified: string }[]>('archiv:find'),
+    /** Dateiname aus find oder 'waehlen' (Dateiauswahl) */
+    import: (source: string) => call<{ source: string | null; total: number; written: number; unchanged: number; folder: string } | null>('archiv:import', source)
+  },
   /** Stufe 7: Handy-Zugang über Tailscale (nur am Mac) */
   fern: {
     info: () => call<FernInfo>('fern:info'),

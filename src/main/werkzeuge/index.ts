@@ -8,6 +8,7 @@ import type { ToolDef } from './types'
 import { str } from './types'
 import { WEBPAGE_TOOL } from './web'
 import { quickSearchTool, weatherTool } from './schnell'
+import { VAULT_SEARCH_TOOL } from '../obsidian/suche'
 
 export const CALC_TOOL: ToolDef = {
   name: 'rechnen',
@@ -23,7 +24,7 @@ export const CALC_TOOL: ToolDef = {
 
 /** Werkzeuge, die Helios selbst ausführt (für beide Gehirne gleich). */
 export function baseTools(timeZone?: string): ToolDef[] {
-  return [CALC_TOOL, quickSearchTool(), weatherTool(fetch, timeZone), ...FILE_TOOLS, ...RUN_TOOLS]
+  return [CALC_TOOL, quickSearchTool(), weatherTool(fetch, timeZone), VAULT_SEARCH_TOOL, ...FILE_TOOLS, ...RUN_TOOLS]
 }
 
 export { WEBPAGE_TOOL }

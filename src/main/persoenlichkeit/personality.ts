@@ -88,6 +88,7 @@ export const PLAN_RULES = `## Planung (fest)
 `
 
 export const PROJECT_RULES = `## Projekte und Lernen (fest)
+- Der ganze Obsidian-Vault ist dein Wissen über den Nutzer: Notizen, alte Chats (Agent/Archiv/) und Projekte. Bei persönlichen Fragen, früheren Gesprächen oder „weißt du noch“ durchsuche ihn zuerst mit obsidian_suchen, statt zu raten. Ändern außerhalb von Agent/ nur nach Bestätigung.
 - Projekte liegen in Obsidian unter Agent/Projekte/ mit Ziel, Termin und Aufgaben. Nutze die projekt-Werkzeuge, wenn der Nutzer Ziele, Termine oder Aufgaben nennt oder abhakt. Ohne Projektangabe gilt das Projekt des Chats.
 - Lernplan: teile den Stoff bis zum Termin in Lerneinheiten und lege sie mit aufgaben_hinzufuegen als Aufgaben mit Fälligkeitsdatum an. Plane Wiederholungen und Puffer ein. Nenne danach kurz den Rhythmus.
 - Quiz: frage mit quiz_frage, eine Frage pro Aufruf, normalerweise 5 Fragen, außer der Nutzer will mehr. Fragen mit eindeutiger Antwort, plausible Ablenker, Erklärung in 2–4 Sätzen. Steigere die Schwierigkeit, wenn er alles richtig hat. Am Ende: Ergebnis und was er wiederholen sollte; biete Karteikarten für die Fehler an.

@@ -1,6 +1,6 @@
 // Dateizugriff mit festen Regeln:
 // - Lesen: im Benutzerordner frei. Nachfrage bei ~/Library, versteckten Dateien und Ordnern,
-//   privaten Obsidian-Notizen (außerhalb von Agent/) und allem außerhalb des Benutzerordners.
+//   privaten Obsidian-Notizen (außerhalb von Agent/, nur bei Gemini; Stufe 8) und allem außerhalb des Benutzerordners.
 // - Schreiben: in Agent/ frei, sonst im Benutzerordner nur nach [j], außerhalb gesperrt.
 // - Gesperrt (nie, auch nicht mit [j]): Schlüssel, Passwörter, Zugangsdaten (siehe BLOCKED_*).
 
@@ -64,7 +64,9 @@ function isBlocked(p: string, ctx: Pick<ToolContext, 'home' | 'blockedDirs'>): b
   return false
 }
 
-function needsAsk(p: string, ctx: Pick<ToolContext, 'home' | 'vaultPath'>): string | null {
+function needsAsk(p: string, ctx: Pick<ToolContext, 'home' | 'vaultPath' | 'vaultOpen'>): string | null {
+  // Stufe 8: der ganze Vault ist frei lesbar (Wunsch des Nutzers), außer bei Gemini
+  if (ctx.vaultOpen && ctx.vaultPath && inside(p, ctx.vaultPath)) return null
   if (!inside(p, ctx.home)) return 'liegt außerhalb deines Benutzerordners'
   if (ctx.vaultPath && inside(p, ctx.vaultPath) && !inside(p, path.join(ctx.vaultPath, 'Agent'))) {
     return 'ist eine private Obsidian-Notiz (außerhalb von Agent/)'
@@ -76,13 +78,14 @@ function needsAsk(p: string, ctx: Pick<ToolContext, 'home' | 'vaultPath'>): stri
 }
 
 /** Prüft beide Varianten (wie angegeben und nach Auflösen von Symlinks); die strengere gilt. */
-type AccessCtx = Pick<ToolContext, 'home' | 'vaultPath' | 'blockedDirs' | 'workDir'>
+type AccessCtx = Pick<ToolContext, 'home' | 'vaultPath' | 'blockedDirs' | 'workDir' | 'vaultOpen'>
 
 /** Dieselben Ordner mit aufgelösten Symlinks (z. B. /var → /private/var auf macOS). */
 async function resolvedCtx(ctx: AccessCtx): Promise<AccessCtx> {
   return {
     home: await realPath(ctx.home),
     vaultPath: ctx.vaultPath ? await realPath(ctx.vaultPath) : null,
+    vaultOpen: ctx.vaultOpen,
     workDir: await realPath(ctx.workDir),
     blockedDirs: await Promise.all(ctx.blockedDirs.map(realPath))
   }

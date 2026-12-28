@@ -66,6 +66,10 @@ describe('Dateiregeln', () => {
     expect((await readAccess('~/.config/app.json', ctx)).access).toBe('fragen')
     expect((await readAccess('/etc/hosts', ctx)).access).toBe('fragen')
     expect((await readAccess('~/.ssh/id_ed25519', ctx)).access).toBe('gesperrt')
+    // Stufe 8: ganzer Vault frei (nur mit Claude), Schreiben außerhalb von Agent/ weiter mit Nachfrage
+    expect((await readAccess('~/Documents/Gedächtnis/Tagebuch.md', { ...ctx, vaultOpen: true })).access).toBe('frei')
+    expect((await readAccess('~/.zshrc', { ...ctx, vaultOpen: true })).access).toBe('fragen')
+    expect((await writeAccess('~/Documents/Gedächtnis/Tagebuch.md', { ...ctx, vaultOpen: true })).access).toBe('fragen')
     expect((await readAccess('~/Projekte/app/.env', ctx)).access).toBe('gesperrt')
     expect((await readAccess('~/Library/Keychains/login.keychain-db', ctx)).access).toBe('gesperrt')
     expect((await readAccess('~/Library/Application Support/Helios/geheimnisse.json', ctx)).access).toBe('gesperrt')
