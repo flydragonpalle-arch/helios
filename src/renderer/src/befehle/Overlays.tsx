@@ -107,7 +107,7 @@ function untilText(ts?: number): string {
 }
 
 /** /usage: wie viel vom Abo noch übrig ist */
-export function UsageCard({ usage, provider, onClose }: { usage: UsageInfo | null; provider: ProviderId; onClose: () => void }) {
+export function UsageCard({ usage, provider, onClose, autoSwitch, onAutoSwitch }: { usage: UsageInfo | null; provider: ProviderId; onClose: () => void; autoSwitch: boolean; onAutoSwitch: (on: boolean) => void }) {
   const u = usage?.utilization
   return (
     <Card title="Abo" onClose={onClose}>
@@ -122,6 +122,10 @@ export function UsageCard({ usage, provider, onClose }: { usage: UsageInfo | nul
           <div className="muted small">{Math.round(u * 100)} % genutzt{usage?.window ? ` · Fenster ${usage.window}` : ''}{usage?.resetsAt ? ` · setzt sich ${untilText(usage.resetsAt)} zurück` : ''}</div>
         </div>
       )}
+      <label className="auto-switch">
+        <input type="checkbox" checked={autoSwitch} onChange={(e) => onAutoSwitch(e.target.checked)} />
+        <span><b>Automatisch wechseln</b><br /><span className="muted small">Ab 92 % genutzt oder bei Limit antwortet Gemini (mit Schlüssel), danach wieder Claude.</span></span>
+      </label>
     </Card>
   )
 }

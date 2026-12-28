@@ -16,6 +16,8 @@ import { ProviderError, type Provider, type ProviderFile, type ProviderRequest }
 const INLINE_MAX = 18 * 1024 * 1024
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest'
+/** Stufe 8: Reihenfolge, wenn das Kontingent eines Modells leer ist */
+export const GEMINI_FALLBACK = ['gemini-flash-latest', 'gemini-flash-lite-latest']
 
 export class GeminiProvider implements Provider {
   id = 'gemini' as const
@@ -103,14 +105,27 @@ export class GeminiProvider implements Provider {
     const tools = req.tools
       ? [{ functionDeclarations: req.tools.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters })) }]
       : undefined
+    const models = [...new Set([this.model(), ...GEMINI_FALLBACK])]
+    let m = 0
     try {
       for (let turn = 0; turn <= MAX_TURNS; turn++) {
         if (turn > 0) req.onTurn?.()
-        const stream = await ai.models.generateContentStream({
-          model: this.model(),
-          contents,
-          config: { systemInstruction: req.system, abortSignal: req.signal, tools }
-        })
+        let stream: Awaited<ReturnType<typeof ai.models.generateContentStream>>
+        try {
+          stream = await ai.models.generateContentStream({
+            model: models[m],
+            contents,
+            config: { systemInstruction: req.system, abortSignal: req.signal, tools }
+          })
+        } catch (e) {
+          // Stufe 8: Kontingent dieses Modells leer → nächstes Gemini-Modell (eigenes Kontingent)
+          if (m < models.length - 1 && /429|RESOURCE_EXHAUSTED|quota/i.test(e instanceof Error ? e.message : String(e))) {
+            m++
+            turn--
+            continue
+          }
+          throw e
+        }
         let text = ''
         const parts: Part[] = []
         const calls: FunctionCall[] = []

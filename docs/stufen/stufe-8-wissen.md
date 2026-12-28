@@ -36,3 +36,18 @@ Aus dem ZIP wird nur `conversations.json` gelesen; Fotos im Export bleiben im ZI
 Sprachaufnahme direkt im Handy-Browser geht nicht: Safari erlaubt das Mikrofon nur über HTTPS. Sprachmemos kannst du als Datei anhängen.
 
 Vorschau: `docs/vorschau/stufe8-anhang.png`, `stufe8-m-anhang.png`
+
+## Automatischer KI-Wechsel
+
+| Fall | Was passiert |
+|---|---|
+| Claude-Abo zu 92 % oder mehr genutzt | Die nächsten Antworten kommen von Gemini, bis Claude sein Fenster zurücksetzt. Danach wieder Claude. |
+| Claude meldet „Limit erreicht“ | Dieselbe Nachricht geht sofort an Gemini (ohne doppelte Nachricht im Chat). |
+| Kontingent eines Gemini-Modells leer | Helios nimmt das nächste Gemini-Modell (Flash, dann Flash-Lite; eigenes Kontingent). |
+| Schalter | `/usage` › Automatisch wechseln. Ohne Gemini-Schlüssel bleibt Helios bei Claude. |
+
+Gemini braucht pro Chat einmal deine Zustimmung (Google darf Eingaben dort nutzen). Automatisierungen wechseln nicht.
+
+### Plugins aus dem Internet (Claude Code Router, 9Router u. ä.)
+
+Bewusst nicht installiert. Diese Werkzeuge leiten alle Eingaben über einen fremden Zwischenserver (OpenRouter u. a.) oder wechseln zwischen mehreren Claude-Konten. Ersteres würde deinen Vault und deine Chats an Dritte geben, Letzteres kann gegen die Nutzungsbedingungen verstoßen. Der eingebaute Wechsel macht dasselbe mit deinem Abo und deinem Gemini-Schlüssel.

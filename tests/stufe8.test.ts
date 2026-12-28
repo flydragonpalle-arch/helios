@@ -121,3 +121,62 @@ describe('Anhänge', () => {
     expect(conv[0].text).toBe('[Anhang: Audio „Sprachnotiz.m4a“, 2 KB, gespeichert in Obsidian unter Agent/Anhänge/2026-12/x.m4a]')
   })
 })
+
+// Automatischer KI-Wechsel
+import { HeliosCore, SWITCH_AT } from '../src/main/kern/core'
+import { ChatStore, SettingsStore } from '../src/main/speicher/store'
+import { VaultService } from '../src/main/obsidian/vault'
+import type { Provider, ProviderRequest } from '../src/main/gehirn/types'
+
+describe('KI-Wechsel bei knappem Claude-Limit', () => {
+  async function setup(opts: { claude: (req: ProviderRequest) => Promise<string>; geminiKey?: boolean }) {
+    const settings = new SettingsStore(path.join(dir, 's.json'))
+    await settings.load()
+    const used: string[] = []
+    const claude: Provider = { id: 'claude-code', label: 'C', send: async (r) => { used.push('claude'); return opts.claude(r) } }
+    const gemini = { id: 'gemini' as const, label: 'G', available: () => opts.geminiKey !== false, send: async () => { used.push('gemini'); return 'Antwort von Gemini' } }
+    const core = new HeliosCore(settings, new ChatStore(path.join(dir, 'chats')), new VaultService(() => null), { 'claude-code': claude, gemini }, () => {})
+    const chat = await core.createChat()
+    return { core, chat, used, settings }
+  }
+
+  it('fast leeres Abo: nächste Antwort von Gemini, nach dem Zurücksetzen wieder Claude', async () => {
+    let reset = Date.now() + 3600_000
+    const t = await setup({ claude: async (r) => { r.onUsage?.({ provider: 'claude-code', utilization: SWITCH_AT + 0.01, resetsAt: reset }); return 'Antwort von Claude' } })
+    expect(await t.core.send(t.chat.id, 'Eins')).toEqual({ ok: true })
+    // Gemini braucht im Chat einmal die Zustimmung (Google darf Eingaben nutzen)
+    const r = await t.core.send(t.chat.id, 'Zwei')
+    expect(r).toMatchObject({ ok: false, code: 'GEMINI_CONSENT_REQUIRED' })
+    expect((r as { message: string }).message).toMatch(/fast aufgebraucht/)
+    await t.core.consentGemini(t.chat.id)
+    expect(await t.core.send(t.chat.id, 'Zwei')).toEqual({ ok: true })
+    expect(t.used).toEqual(['claude', 'gemini'])
+    const chat = await t.core.getChat(t.chat.id)
+    expect(chat!.messages.at(-1)).toMatchObject({ provider: 'gemini', text: 'Antwort von Gemini' })
+    reset = Date.now() - 1
+    ;(t.core as unknown as { usage: { resetsAt: number } }).usage.resetsAt = reset
+    await t.core.send(t.chat.id, 'Drei')
+    expect(t.used.at(-1)).toBe('claude')
+  })
+
+  it('Limit-Fehler: dieselbe Nachricht geht gleich an Gemini, ohne doppelte Nachricht', async () => {
+    const t = await setup({ claude: async () => { throw new (await import('../src/main/gehirn/types')).ProviderError('Abo-Limit erreicht: usage limit') } })
+    await t.core.consentGemini(t.chat.id)
+    expect(await t.core.send(t.chat.id, 'Hallo')).toEqual({ ok: true })
+    expect(t.used).toEqual(['claude', 'gemini'])
+    const msgs = (await t.core.getChat(t.chat.id))!.messages
+    expect(msgs.map((m) => `${m.role}:${m.text}`)).toEqual(['user:Hallo', 'assistant:Antwort von Gemini'])
+  })
+
+  it('aus oder ohne Gemini-Schlüssel: bleibt bei Claude', async () => {
+    const t = await setup({ claude: async (r) => { r.onUsage?.({ provider: 'claude-code', utilization: 0.99 }); return 'C' }, geminiKey: false })
+    await t.core.send(t.chat.id, 'Eins')
+    await t.core.send(t.chat.id, 'Zwei')
+    expect(t.used).toEqual(['claude', 'claude'])
+    const u = await setup({ claude: async (r) => { r.onUsage?.({ provider: 'claude-code', utilization: 0.99 }); return 'C' } })
+    await u.settings.update({ autoSwitch: false })
+    await u.core.send(u.chat.id, 'Eins')
+    await u.core.send(u.chat.id, 'Zwei')
+    expect(u.used).toEqual(['claude', 'claude'])
+  })
+})

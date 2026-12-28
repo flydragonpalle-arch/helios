@@ -23,6 +23,8 @@ export interface Settings {
   animation: AnimationLevel
   /** fehlt bei alten Einstellungen = schnell */
   tempo?: Tempo
+  /** Stufe 8: bei knappem Claude-Limit automatisch zu Gemini (fehlt = an) */
+  autoSwitch?: boolean
   vaultPath: string | null
   claudeCode: {
     /** Pfad zur claude-Datei; leer = automatisch suchen. */

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type {
   AgentState, AnswerDepth, Chat, ChatMessage, ChatSummary, HeliosEvents, Interaction, InteractionAnswer, LogEntry, LogLevel,
   MemoryEntry, MemoryKind, Project, ProjectInfo, ProviderId, SendResult, Settings, TeamMember, ToolStep,
-  Attachment
+  Attachment, UsageInfo
 } from '../../shared/types'
 import { extractProposals, hidePartialMarker } from '../gedaechtnis/markers'
 import { addMemoryLine, editMemoryLine, looksSensitive } from '../gedaechtnis/memory'
@@ -59,7 +59,12 @@ export interface SendOptions {
   title?: string
   /** Stufe 8: Anhänge (bereits in Agent/Anhänge/ gespeichert) */
   attachments?: Attachment[]
+  /** Stufe 8: Gehirn für diese Nachricht erzwingen (Wechsel nach Limit) */
+  forceProvider?: ProviderId
 }
+
+/** Ab dieser Auslastung des Claude-Abos geht Helios zu Gemini */
+export const SWITCH_AT = 0.92
 
 export type Emit = <K extends keyof HeliosEvents>(event: K, payload: HeliosEvents[K]) => void
 
@@ -69,6 +74,8 @@ const DEPTH_LABEL: Record<AnswerDepth, string> = { normal: '', more: '[+] mehr D
 
 export class HeliosCore {
   private busy: AbortController | null = null
+  /** Letzte Meldung zur Abo-Auslastung (Stufe 8: automatischer Wechsel) */
+  private usage: UsageInfo | null = null
   private readonly logs: LogEntry[] = []
   private pending: { interaction: Interaction; done: (a: InteractionAnswer) => void } | null = null
   private interactChain: Promise<unknown> = Promise.resolve()
@@ -197,6 +204,19 @@ export class HeliosCore {
     return { messages, files }
   }
 
+  /** Stufe 8: Bei fast leerem Claude-Abo antwortet Gemini, bis das Fenster zurückgesetzt ist. */
+  private chooseProvider(s: Settings): ProviderId {
+    if (s.provider !== 'claude-code' || !this.canSwitch(s) || !this.usage) return s.provider
+    const reset = this.usage.resetsAt ? (this.usage.resetsAt < 1e12 ? this.usage.resetsAt * 1000 : this.usage.resetsAt) : 0
+    if (reset && reset <= Date.now()) { this.usage = null; return s.provider }
+    return (this.usage.utilization ?? 0) >= SWITCH_AT ? 'gemini' : s.provider
+  }
+
+  private canSwitch(s: Settings): boolean {
+    const g = this.providers.gemini as Partial<GeminiProvider>
+    return s.autoSwitch !== false && !!g.available?.()
+  }
+
   private tz(): string {
     return this.toolEnv?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'Europe/Berlin'
   }
@@ -267,14 +287,17 @@ export class HeliosCore {
     if (!userText && !attachments.length) return { ok: false, code: 'EMPTY', message: 'Leere Nachricht.' }
 
     const s = this.settings.get()
-    const providerId = s.provider
+    const providerId = opts.forceProvider ?? this.chooseProvider(s)
+    const switched = providerId !== s.provider
+    if (switched && !opts.forceProvider) this.log('info', 'Claude-Abo fast aufgebraucht: diese Antwort kommt von Gemini')
     /** Tempo schnell (Standard): eigene Schnellsuche, schnelleres Modell, knappe Regeln */
     const fast = (s.tempo ?? 'schnell') === 'schnell'
     if (providerId === 'gemini' && !chat.geminiConsent) {
       return {
         ok: false,
         code: 'GEMINI_CONSENT_REQUIRED',
-        message: 'Dieser Chat geht an Google Gemini (kostenloses Kontingent). Google darf Eingaben dort zur Verbesserung seiner Produkte nutzen.'
+        message: (switched ? 'Dein Claude-Abo ist gerade fast aufgebraucht, Helios würde mit Gemini weitermachen. ' : '') +
+          'Dieser Chat geht an Google Gemini (kostenloses Kontingent). Google darf Eingaben dort zur Verbesserung seiner Produkte nutzen.'
       }
     }
 
@@ -292,6 +315,7 @@ export class HeliosCore {
     this.setState(chatId, 'thinking', PROVIDER_LABEL[providerId])
 
     const started = Date.now()
+    let retryWithGemini = false
     const provider = this.providers[providerId]
     const steps: ToolStep[] = []
     const onStep = (step: ToolStep) => {
@@ -417,7 +441,7 @@ export class HeliosCore {
           raw = ''
           this.emit('agent:delta', { chatId, messageId: reply.id, text: '' })
         },
-        onUsage: (u) => this.emit('usage', u),
+        onUsage: (u) => { if (u.provider === 'claude-code') this.usage = u; this.emit('usage', u) },
         tools: runner,
         mcpUrl: session?.url,
         fast
@@ -431,6 +455,11 @@ export class HeliosCore {
       if (reply.proposals.length) this.log('confirm', 'Gedächtnis-Vorschlag wartet auf deine Bestätigung')
     } catch (e) {
       const err = e instanceof ProviderError ? e : new ProviderError(e instanceof Error ? e.message : String(e))
+      // Stufe 8: Claude-Limit erreicht → gleich noch einmal mit Gemini
+      if (providerId === 'claude-code' && !auto && !controller.signal.aborted && /^Abo-Limit erreicht/.test(err.message)) {
+        this.usage = { provider: 'claude-code', utilization: 1, resetsAt: Date.now() + 30 * 60_000 }
+        if (this.canSwitch(s)) retryWithGemini = true
+      }
       reply.error = err.hint ? `${err.message.replace(/\s+$/, '')}${/[.!?:]$/.test(err.message.trim()) ? '' : '.'} ${err.hint}` : err.message
       this.log(controller.signal.aborted ? 'warn' : 'error', controller.signal.aborted ? 'Antwort abgebrochen' : err.message)
     } finally {
@@ -446,6 +475,14 @@ export class HeliosCore {
     if (quiz.items.length) {
       reply.quiz = quiz.items
       await this.recordQuiz(quiz)
+    }
+    if (retryWithGemini) {
+      // Die fehlgeschlagene Runde verwerfen und dieselbe Nachricht an Gemini geben
+      chat.messages = chat.messages.filter((m) => m.id !== userMsg.id)
+      await this.persist(chat)
+      this.emit('agent:done', { chatId, chat: structuredClone(chat) })
+      this.log('info', 'Claude-Limit erreicht: Helios fragt jetzt Gemini')
+      return this.send(chatId, text, depth, { ...opts, forceProvider: 'gemini' })
     }
     chat.messages.push(reply)
     chat.updatedAt = this.now().toISOString()

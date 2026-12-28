@@ -380,7 +380,7 @@ export function App() {
       {overlay === 'speed' && <Picker title="Tempo" options={TEMPOS} value={settings.tempo ?? 'schnell'} onPick={(id) => { void update({ tempo: id }); setOverlay(null) }} onClose={() => setOverlay(null)} />}
       {overlay === 'import' && <ImportCard web={document.documentElement.classList.contains('is-web')} onClose={() => setOverlay(null)} />}
       {overlay === 'phone' && <PhoneCard web={document.documentElement.classList.contains('is-web')} onClose={() => setOverlay(null)} />}
-      {overlay === 'usage' && <UsageCard usage={usage} provider={settings.provider} onClose={() => setOverlay(null)} />}
+      {overlay === 'usage' && <UsageCard usage={usage} provider={settings.provider} autoSwitch={settings.autoSwitch !== false} onAutoSwitch={(on) => void update({ autoSwitch: on })} onClose={() => setOverlay(null)} />}
       {overlay === 'help' && <HelpCard onClose={() => setOverlay(null)} />}
 
       {view === 'settings' && <SettingsView settings={settings} onSettings={(s) => { setSettings(s); void refreshVault() }} onClose={() => { setView('chat'); void refreshVault() }} />}
