@@ -72,6 +72,7 @@ Nach einer Änderung startest du Helios mit `npm run dev` neu. Mit `npm test` pr
 | Google-Anmeldung, Berechtigungen (Scopes), Abmelden | `google/verbindung.ts` (GOOGLE_SCOPES) |
 | Neues Design: 3D-Kugel, Befehle mit /, Fenster der Befehle | `avatar/Orb3D.tsx`, `befehle/befehle.ts`, `befehle/Overlays.tsx`, `befehle/befehle.css` |
 | Ganzer Vault, Volltextsuche, Import alter Chats | `werkzeuge/dateien.ts` (vaultOpen), `obsidian/suche.ts`, `obsidian/archiv.ts`, Befehl `/import` |
+| Anhänge (Fotos, Audio, Video, Kamera) | `obsidian/anhaenge.ts`, `renderer/src/chat/anhaenge.ts`, `gehirn/claudeCode.ts` (claudeInput), `gehirn/gemini.ts` (mediaPart) |
 | Handy-Zugang (Tailscale, QR-Code, Sperren) | `main/fern/server.ts`, `shared/api.ts`, `renderer/src/fern/webApi.ts`, Befehl `/phone` |
 | Tempo schnell/gründlich: Schnellsuche, Wetter, Modell, Regeln | `werkzeuge/schnell.ts`, `gehirn/claudeCode.ts` (FAST_MODEL), `persoenlichkeit/personality.ts` (FAST_RULES), Befehl `/speed` |
 | Farben (schwarz-weiß) | `aussehen/farben.css`; Farben der Kugel in `avatar/Orb3D.tsx` (MOOD_COLOR) |

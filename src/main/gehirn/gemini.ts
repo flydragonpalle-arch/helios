@@ -9,7 +9,11 @@ import { WEBPAGE_TOOL, type ToolDef } from '../werkzeuge'
 /** Runden mit Werkzeugen pro Antwort. Die echte Schrittgrenze setzt der ToolRunner durch; Plan und Quiz zählen dort nicht. */
 const MAX_TURNS = 120
 import { str } from '../werkzeuge/types'
-import { ProviderError, type Provider, type ProviderRequest } from './types'
+import { promises as fs } from 'node:fs'
+import { ProviderError, type Provider, type ProviderFile, type ProviderRequest } from './types'
+
+/** Bis zu dieser Größe gehen Dateien direkt in die Anfrage, größere über die Datei-Schnittstelle von Google */
+const INLINE_MAX = 18 * 1024 * 1024
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest'
 
@@ -30,6 +34,36 @@ export class GeminiProvider implements Provider {
 
   private model(): string {
     return this.getModel() || DEFAULT_GEMINI_MODEL
+  }
+
+  /** Ob ein Schlüssel hinterlegt ist */
+  available(): boolean {
+    return !!this.getKey()
+  }
+
+  /** Stufe 8: Datei als Teil einer Anfrage (klein direkt, groß hochgeladen) */
+  private async mediaPart(ai: GoogleGenAI, f: ProviderFile, signal: AbortSignal): Promise<Part> {
+    const st = await fs.stat(f.path)
+    if (st.size <= INLINE_MAX) return { inlineData: { mimeType: f.mime, data: (await fs.readFile(f.path)).toString('base64') } }
+    let file = await ai.files.upload({ file: f.path, config: { mimeType: f.mime, displayName: f.name } })
+    // Videos verarbeitet Google erst; höchstens 2 Minuten warten
+    for (let i = 0; file.state === 'PROCESSING' && i < 60 && !signal.aborted; i++) {
+      await new Promise((r) => setTimeout(r, 2000))
+      file = await ai.files.get({ name: file.name! })
+    }
+    if (file.state === 'FAILED' || !file.uri) throw new ProviderError(`Google konnte ${f.name} nicht verarbeiten.`)
+    return { fileData: { fileUri: file.uri, mimeType: f.mime } }
+  }
+
+  /** Stufe 8: Audio abschreiben bzw. Video beschreiben (für Claude, das beides nicht direkt versteht) */
+  async describeMedia(f: ProviderFile, signal: AbortSignal): Promise<string> {
+    const ai = this.client()
+    const part = await this.mediaPart(ai, f, signal)
+    const ask = f.kind === 'audio'
+      ? 'Schreibe die Audioaufnahme wörtlich ab (Sprache wie gesprochen). Kennzeichne Sprecherwechsel. Ohne Sprache: beschreibe kurz, was zu hören ist.'
+      : 'Beschreibe das Video genau: was passiert, wer und was zu sehen ist, eingeblendeter Text. Gesprochenes wörtlich abschreiben.'
+    const r = await ai.models.generateContent({ model: this.model(), contents: [{ role: 'user', parts: [part, { text: ask }] }], config: { abortSignal: signal } })
+    return (r.text ?? '').trim()
   }
 
   extraTools(): ToolDef[] {
@@ -61,6 +95,11 @@ export class GeminiProvider implements Provider {
   async send(req: ProviderRequest): Promise<string> {
     const ai = this.client()
     const contents: Content[] = req.messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }))
+    // Stufe 8: Fotos, Audio und Videos gehen direkt an Gemini (mit der neuen Nachricht)
+    const last = contents.at(-1)
+    if (last && req.files?.length) {
+      for (const f of req.files) if (f.kind !== 'datei' || f.mime === 'application/pdf') last.parts!.unshift(await this.mediaPart(ai, f, req.signal))
+    }
     const tools = req.tools
       ? [{ functionDeclarations: req.tools.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters })) }]
       : undefined

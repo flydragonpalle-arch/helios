@@ -15,7 +15,11 @@ export interface ProviderRequest {
   mcpUrl?: string
   /** Tempo schnell: schnelleres Modell, nur die Claude-Websuche als Reserve (Stufe 6b) */
   fast?: boolean
+  /** Stufe 8: Anhänge der neuen Nachricht (absolute Pfade) */
+  files?: ProviderFile[]
 }
+
+export interface ProviderFile { path: string; mime: string; kind: 'bild' | 'audio' | 'video' | 'datei'; name: string }
 
 export interface Provider {
   id: ProviderId

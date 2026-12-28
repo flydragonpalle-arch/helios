@@ -21,3 +21,18 @@ Helios soll ohne Nachfrage auf alle deine Obsidian-Notizen zugreifen, und alle a
 Beide schicken einen Link per Mail. ZIP in den Download-Ordner laden, dann `/import`.
 
 Aus dem ZIP wird nur `conversations.json` gelesen; Fotos im Export bleiben im ZIP.
+
+## Anhänge: Fotos, Videos, Audio, Dateien
+
+| Bereich | Wie es funktioniert |
+|---|---|
+| Anhängen | ＋ im Eingabefeld, Drag & Drop oder Einfügen (⌘V). Bis zu 10 Dateien, je höchstens 50 MB. |
+| Kamera (Handy) | ◉ im Eingabefeld: Foto oder Video direkt aufnehmen. |
+| Speicherort | Obsidian unter `Agent/Anhänge/<Jahr-Monat>/`. Der Chat merkt sich den Pfad. |
+| Fotos | Vor dem Hochladen verkleinert (längste Seite 2048 px). Claude und Gemini sehen sie direkt. |
+| Audio, Video | Gemini versteht sie direkt. Mit Claude schreibt Gemini sie vorher ab bzw. beschreibt sie (nur mit Gemini-Schlüssel; der Inhalt geht dafür an Google). |
+| PDF, Text | Gemini liest PDF direkt; Claude kennt den Pfad und kann die Datei mit seinen Werkzeugen lesen. |
+
+Sprachaufnahme direkt im Handy-Browser geht nicht: Safari erlaubt das Mikrofon nur über HTTPS. Sprachmemos kannst du als Datei anhängen.
+
+Vorschau: `docs/vorschau/stufe8-anhang.png`, `stufe8-m-anhang.png`

@@ -4,7 +4,7 @@
 import type {
   AnswerDepth, Chat, ChatSummary, DetectedVault, HeliosEvents, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind,
   GoogleStatus, ProjectInfo, ProviderCheck, ProviderId, SendResult, Settings, VaultStatus,
-  BoerseData, Quote, RotStatus, RoutineInfo, TresorEntry, TresorField, TresorIndexEntry, FernInfo
+  BoerseData, Quote, RotStatus, RoutineInfo, TresorEntry, TresorField, TresorIndexEntry, FernInfo, Attachment
 } from './types'
 
 
@@ -78,7 +78,7 @@ export function createApi(call: Call, subscribe: Subscribe) {
     create: (projectId?: string) => call<Chat>('chat:create', projectId),
     list: () => call<ChatSummary[]>('chat:list'),
     get: (id: string) => call<Chat | null>('chat:get', id),
-    send: (id: string, text: string, depth: AnswerDepth = 'normal') => call<SendResult>('chat:send', id, text, depth),
+    send: (id: string, text: string, depth: AnswerDepth = 'normal', attachments?: Attachment[]) => call<SendResult>('chat:send', id, text, depth, attachments),
     cancel: () => call<void>('chat:cancel'),
     answer: (id: string, answer: InteractionAnswer) => call<void>('chat:answer', id, answer),
     pendingInteraction: () => call<Interaction | null>('chat:pendingInteraction'),
@@ -109,6 +109,10 @@ export function createApi(call: Call, subscribe: Subscribe) {
   providers: {
     check: (id: ProviderId) => call<ProviderCheck>('provider:check', id),
     geminiModels: () => call<string[]>('gemini:models')
+  },
+  /** Stufe 8: Anhang hochladen (Inhalt als Base64) */
+  attach: {
+    upload: (name: string, mime: string, base64: string) => call<Attachment>('attach:upload', name, mime, base64)
   },
   /** Stufe 8: alte Chats (Claude, ChatGPT) nach Obsidian */
   archiv: {

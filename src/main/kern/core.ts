@@ -4,13 +4,16 @@
 import { randomUUID } from 'node:crypto'
 import type {
   AgentState, AnswerDepth, Chat, ChatMessage, ChatSummary, HeliosEvents, Interaction, InteractionAnswer, LogEntry, LogLevel,
-  MemoryEntry, MemoryKind, Project, ProjectInfo, ProviderId, SendResult, Settings, TeamMember, ToolStep
+  MemoryEntry, MemoryKind, Project, ProjectInfo, ProviderId, SendResult, Settings, TeamMember, ToolStep,
+  Attachment
 } from '../../shared/types'
 import { extractProposals, hidePartialMarker } from '../gedaechtnis/markers'
 import { addMemoryLine, editMemoryLine, looksSensitive } from '../gedaechtnis/memory'
 import { DEFAULT_RULES, TEAM_RULES } from '../persoenlichkeit/personality'
 import { buildSystemPrompt, conversationFor } from '../persoenlichkeit/prompt'
-import { ProviderError, type Provider } from '../gehirn/types'
+import { ProviderError, type Provider, type ProviderFile } from '../gehirn/types'
+import type { GeminiProvider } from '../gehirn/gemini'
+import { attachmentPath } from '../obsidian/anhaenge'
 import type { ChatStore, SettingsStore } from '../speicher/store'
 import type { VaultService } from '../obsidian/vault'
 import { baseTools, ToolRunner, WEBPAGE_TOOL, type InteractionRequest, type ToolContext, type ToolDef } from '../werkzeuge'
@@ -54,6 +57,8 @@ export interface SendOptions {
   auto?: boolean
   /** Name der Automatisierung (für Protokoll und Chat-Titel) */
   title?: string
+  /** Stufe 8: Anhänge (bereits in Agent/Anhänge/ gespeichert) */
+  attachments?: Attachment[]
 }
 
 export type Emit = <K extends keyof HeliosEvents>(event: K, payload: HeliosEvents[K]) => void
@@ -163,6 +168,35 @@ export class HeliosCore {
     return this.projectFiles.info(p)
   }
 
+  /** Stufe 8: Anhänge der neuen Nachricht für das Gehirn vorbereiten.
+   *  Claude sieht Fotos selbst; Audio und Video schreibt Gemini vorher ab (wenn ein Schlüssel da ist). */
+  private async withAttachments(all: ChatMessage[], attachments: Attachment[], providerId: ProviderId, chatId: string, signal: AbortSignal): Promise<{ messages: { role: 'user' | 'assistant'; text: string }[]; files: ProviderFile[] }> {
+    const messages = conversationFor(all)
+    const root = this.settings.get().vaultPath
+    if (!attachments.length || !root) return { messages, files: [] }
+    const files: ProviderFile[] = attachments.map((a) => ({ path: attachmentPath(root, a.rel), mime: a.mime, kind: a.kind, name: a.name }))
+    if (providerId !== 'claude-code') return { messages, files }
+    const extra: string[] = []
+    const gemini = this.providers.gemini as Partial<GeminiProvider>
+    for (const f of files.filter((x) => x.kind === 'audio' || x.kind === 'video')) {
+      if (!gemini.describeMedia || !gemini.available?.()) {
+        extra.push(`[Hinweis von Helios: ${f.name} kann Claude nicht hören oder sehen. Mit einem Gemini-Schlüssel (/settings) schreibt Helios Audio und Video vorher ab.]`)
+        continue
+      }
+      this.setState(chatId, 'tool', `Gemini ${f.kind === 'audio' ? 'schreibt Audio ab' : 'schaut das Video'}`)
+      try {
+        const t = await gemini.describeMedia(f, signal)
+        extra.push(`[${f.kind === 'audio' ? 'Abschrift' : 'Beschreibung'} von ${f.name} (durch Gemini):]\n${t}`)
+        this.log('info', `Anhang ${f.name}: von Gemini ${f.kind === 'audio' ? 'abgeschrieben' : 'beschrieben'}`)
+      } catch (e) {
+        extra.push(`[Hinweis von Helios: ${f.name} konnte nicht ausgewertet werden: ${(e as Error).message}]`)
+      }
+    }
+    const last = messages.at(-1)
+    if (last && extra.length) last.text += '\n\n' + extra.join('\n\n')
+    return { messages, files }
+  }
+
   private tz(): string {
     return this.toolEnv?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'Europe/Berlin'
   }
@@ -229,7 +263,8 @@ export class HeliosCore {
     const chat = await this.chats.get(chatId)
     if (!chat) return { ok: false, code: 'NOT_FOUND', message: 'Chat nicht gefunden.' }
     const userText = depth === 'normal' ? text.trim() : DEPTH_LABEL[depth]
-    if (!userText) return { ok: false, code: 'EMPTY', message: 'Leere Nachricht.' }
+    const attachments = (opts.attachments ?? []).slice(0, 10)
+    if (!userText && !attachments.length) return { ok: false, code: 'EMPTY', message: 'Leere Nachricht.' }
 
     const s = this.settings.get()
     const providerId = s.provider
@@ -247,9 +282,9 @@ export class HeliosCore {
     this.busy = controller
 
     const ts = this.now().toISOString()
-    const userMsg: ChatMessage = { id: randomUUID(), role: 'user', text: userText, createdAt: ts, depth }
+    const userMsg: ChatMessage = { id: randomUUID(), role: 'user', text: userText, createdAt: ts, depth, ...(attachments.length ? { attachments } : {}) }
     chat.messages.push(userMsg)
-    if (chat.title === 'Neuer Chat' && depth === 'normal') chat.title = opts.title ? `⟳ ${opts.title}` : makeTitle(userText)
+    if (chat.title === 'Neuer Chat' && depth === 'normal') chat.title = opts.title ? `⟳ ${opts.title}` : makeTitle(userText || attachments.map((a) => a.name).join(', '))
     const reply: ChatMessage = { id: randomUUID(), role: 'assistant', text: '', createdAt: ts, provider: providerId, depth }
     chat.updatedAt = ts
     await this.chats.save(chat)
@@ -368,9 +403,11 @@ export class HeliosCore {
           : []
       })
       let raw = ''
+      const { messages, files } = await this.withAttachments(chat.messages, attachments, providerId, chatId, controller.signal)
       const answer = await provider.send({
         system,
-        messages: conversationFor(chat.messages),
+        messages,
+        files,
         signal: controller.signal,
         onDelta: (t) => {
           raw += t

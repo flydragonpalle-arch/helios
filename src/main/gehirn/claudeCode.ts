@@ -9,10 +9,31 @@ import os from 'node:os'
 import path from 'node:path'
 import type { UsageInfo } from '../../shared/types'
 import { transcriptText } from '../persoenlichkeit/prompt'
-import { ProviderError, type Provider, type ProviderRequest } from './types'
+import { ProviderError, type Provider, type ProviderFile, type ProviderRequest } from './types'
 
 /** Eingebaute Werkzeuge von Claude Code, die Helios erlaubt (nur lesend im Internet). */
 export const CLAUDE_WEB_TOOLS = ['WebSearch', 'WebFetch']
+
+/** Bildformate, die Claude direkt sieht; größere Bilder als ~3,7 MB lehnt die API ab */
+const CLAUDE_IMAGE = /^image\/(jpeg|png|gif|webp)$/
+const CLAUDE_IMAGE_MAX = 3_700_000
+
+/** Stufe 8: Mit Bildern geht die Nachricht als stream-json (Text + Bilder), sonst wie bisher als Text. */
+export async function claudeInput(text: string, files: ProviderFile[] = []): Promise<{ stdin: string; json: boolean; notes: string[] }> {
+  const images: { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }[] = []
+  const notes: string[] = []
+  for (const f of files) {
+    if (f.kind !== 'bild') continue
+    if (!CLAUDE_IMAGE.test(f.mime)) { notes.push(`${f.name}: Bildformat ${f.mime} kann Claude nicht öffnen`); continue }
+    const data = await fs.readFile(f.path)
+    if (data.length > CLAUDE_IMAGE_MAX) { notes.push(`${f.name}: Bild zu groß für Claude`); continue }
+    images.push({ type: 'image', source: { type: 'base64', media_type: f.mime, data: data.toString('base64') } })
+  }
+  const full = notes.length ? `${text}\n\n[Hinweis von Helios: ${notes.join('; ')}]` : text
+  if (!images.length) return { stdin: full, json: false, notes }
+  const line = JSON.stringify({ type: 'user', message: { role: 'user', content: [...images, { type: 'text', text: full }] } })
+  return { stdin: line + '\n', json: true, notes }
+}
 
 /** Modell im Tempo schnell, wenn in den Einstellungen keins eingetragen ist */
 export const FAST_MODEL = 'sonnet'
@@ -152,7 +173,7 @@ export class ClaudeCodeProvider implements Provider {
       )
     }
     await fs.mkdir(this.workDir, { recursive: true })
-    const input = transcriptText(req.messages)
+    const input = await claudeInput(transcriptText(req.messages), req.files)
     const st: StreamState = { text: '', result: null, error: null }
 
     return new Promise<string>((resolve, reject) => {
@@ -160,7 +181,9 @@ export class ClaudeCodeProvider implements Provider {
       // und statt WebFetch liest Helios Seiten selbst (webseite_lesen, ohne Zusammenfassung durch ein zweites Modell).
       const model = cfg.model.trim() || (req.fast ? FAST_MODEL : '')
       const web = req.fast ? ['WebSearch'] : CLAUDE_WEB_TOOLS
-      const child = spawn(bin, claudeArgs(req.system, model, req.tools ? req.mcpUrl : undefined, web), {
+      const args = claudeArgs(req.system, model, req.tools ? req.mcpUrl : undefined, web)
+      if (input.json) args.push('--input-format', 'stream-json')
+      const child = spawn(bin, args, {
         cwd: this.workDir,
         // Quiz, Karteikarten und Bestätigungen warten auf dich: Werkzeuge dürfen bis zu einer Stunde dauern.
         env: { ...cleanEnv(bin), MCP_TOOL_TIMEOUT: '3600000' },
@@ -204,7 +227,7 @@ export class ClaudeCodeProvider implements Provider {
         if (code !== 0 && !st.result) return reject(explain(stderr.trim() || `Claude Code wurde mit Code ${code} beendet.`))
         resolve(st.result ?? st.text)
       })
-      child.stdin.end(input)
+      child.stdin.end(input.stdin)
     })
   }
 }

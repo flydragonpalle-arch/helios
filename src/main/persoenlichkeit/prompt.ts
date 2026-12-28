@@ -1,6 +1,7 @@
 // Baut den System-Prompt und den Gesprächsverlauf für die Anbieter.
 
 import type { AnswerDepth, ChatMessage, MemoryEntry } from '../../shared/types'
+import { attachmentLine } from '../obsidian/anhaenge'
 import { AUTO_RUN_RULES, FAST_RULES, GOOGLE_RULES, LEARN_MODE_RULES, NO_TOOL_RULES, NO_VAULT_PROJECT_RULES, PLAN_RULES, PROJECT_RULES, SYSTEM_RULES, TOOL_RULES } from './personality'
 
 export interface PromptContext {
@@ -90,8 +91,9 @@ export function buildSystemPrompt(ctx: PromptContext): string {
 /** Kurzform des Verlaufs für die Anbieter (ohne Fehlermeldungen und leere Antworten). */
 export function conversationFor(messages: ChatMessage[]): { role: 'user' | 'assistant'; text: string }[] {
   return messages
-    .filter((m) => !m.error && m.text.trim().length > 0)
-    .map((m) => ({ role: m.role, text: m.text }))
+    .map((m) => ({ m, text: [m.text.trim(), ...(m.attachments ?? []).map(attachmentLine)].filter(Boolean).join('\n') }))
+    .filter(({ m, text }) => !m.error && text.length > 0)
+    .map(({ m, text }) => ({ role: m.role, text }))
 }
 
 /** Verlauf als Text, für Anbieter ohne eigenes Nachrichtenformat (Claude Code im Print-Modus). */

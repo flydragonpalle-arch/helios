@@ -180,7 +180,8 @@ export class FernServer {
       dev.seen = new Date().toISOString()
       if (url.pathname === '/api/ereignisse') return this.events(req, res, sec)
       if (url.pathname === '/api/aufruf' && req.method === 'POST') {
-        const body = JSON.parse(await readBody(req)) as { name?: unknown; args?: unknown }
+        // Anhänge (Fotos, Videos) dürfen groß sein; alles andere klein
+        const body = JSON.parse(await readBody(req, 72_000_000)) as { name?: unknown; args?: unknown }
         const name = String(body.name ?? '')
         const args = Array.isArray(body.args) ? body.args : []
         if (MAC_ONLY.has(name)) return json(403, { error: 'Das geht nur am Mac.' })

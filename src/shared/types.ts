@@ -180,6 +180,17 @@ export type InteractionAnswer =
   | { kind: 'rot'; ok: boolean; password?: string; code?: string; values?: Record<string, string> }
   | { kind: 'tresor'; ok: boolean }
 
+/** Stufe 8: Anhang einer Nachricht (liegt in Obsidian unter Agent/Anhänge/) */
+export type AttachmentKind = 'bild' | 'audio' | 'video' | 'datei'
+export interface Attachment {
+  name: string
+  mime: string
+  size: number
+  kind: AttachmentKind
+  /** Pfad im Vault, z. B. Agent/Anhänge/2026-12/… */
+  rel: string
+}
+
 export interface ChatMessage {
   id: string
   role: Role
@@ -194,6 +205,8 @@ export interface ChatMessage {
   quiz?: QuizItem[]
   /** Stufe 5: Aufträge an Spezialisten in dieser Antwort */
   team?: TeamMember[]
+  /** Stufe 8: Fotos, Audio, Videos, Dateien */
+  attachments?: Attachment[]
 }
 
 export interface Chat {

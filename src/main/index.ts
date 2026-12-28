@@ -24,8 +24,11 @@ import { AutoScheduler, AutoStore, nextRun } from './automatisierung'
 import { autoExtension, boerseExtension, rotExtension } from './kern/bausteine'
 import { safeFileName } from './obsidian/vault'
 import QRCode from 'qrcode'
+import { promises as fs } from 'node:fs'
 import { FernServer, type Handler } from './fern/server'
 import { findExports, loadExport, writeArchive } from './obsidian/archiv'
+import { attachmentPath, kindOf, saveAttachment } from './obsidian/anhaenge'
+import type { Attachment } from '../shared/types'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 let win: BrowserWindow | null = null
@@ -214,7 +217,30 @@ async function boot(): Promise<void> {
   handle('chat:create', (projectId?: string) => core.createChat(projectId))
   handle('chat:list', () => core.listChats())
   handle('chat:get', (id: string) => core.getChat(String(id)))
-  handle('chat:send', (id: string, text: string, depth: AnswerDepth) => core.send(String(id), String(text ?? ''), depthOf(depth)))
+  handle('chat:send', async (id: string, text: string, depth: AnswerDepth, attachments?: unknown) =>
+    core.send(String(id), String(text ?? ''), depthOf(depth), { attachments: await checkAttachments(attachments) }))
+  // Stufe 8: Anhänge (Fotos, Audio, Video, Dateien) landen in Obsidian unter Agent/Anhänge/
+  handle('attach:upload', async (name: string, mime: string, base64: string) => {
+    if (!(await vault.status()).agentFolderReady) throw new Error('Für Anhänge erst Obsidian einrichten (/settings › Obsidian).')
+    const a = await saveAttachment(vault.agentPath(), String(name ?? 'Anhang'), String(mime ?? ''), String(base64 ?? ''))
+    core.log('info', `Anhang gespeichert: ${a.rel}`)
+    return a
+  })
+  /** Nur Anhänge, die wirklich in Agent/Anhänge/ liegen; Größe und Art ermittelt Helios selbst */
+  async function checkAttachments(raw: unknown): Promise<Attachment[]> {
+    const root = settings.get().vaultPath
+    if (!Array.isArray(raw) || !root) return []
+    const out: Attachment[] = []
+    for (const r of raw.slice(0, 10) as Partial<Attachment>[]) {
+      const rel = String(r?.rel ?? '')
+      const abs = attachmentPath(root, rel)
+      const st = await fs.stat(abs).catch(() => null)
+      if (!st?.isFile()) continue
+      const mime = String(r?.mime ?? 'application/octet-stream')
+      out.push({ rel, name: String(r?.name ?? path.basename(abs)).slice(0, 80), mime, size: st.size, kind: kindOf(mime) })
+    }
+    return out
+  }
   handle('chat:cancel', () => core.cancel())
   handle('chat:answer', (id: string, answer: unknown) => {
     const a = sanitizeAnswer(answer)

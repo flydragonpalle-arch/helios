@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
+  Attachment,
   AgentState, AnswerDepth, Chat, ChatSummary, RotStatus, RoutineInfo, Interaction, InteractionAnswer, LogEntry, MemoryEntry, MemoryKind, Plan, QuizItem, Settings, TeamMember, ToolStep, UsageInfo
 } from '../../shared/types'
 import { helios } from './api'
@@ -146,7 +147,7 @@ export function App() {
     return c
   }
 
-  const send = async (text: string, depth: AnswerDepth = 'normal') => {
+  const send = async (text: string, depth: AnswerDepth = 'normal', attachments?: Attachment[]) => {
     setNotice('')
     const c = await ensureChat()
     setBusy(true)
@@ -157,10 +158,10 @@ export function App() {
     setLiveQuiz([])
     setLiveTeam([])
     try {
-      const r = await helios().chats.send(c.id, text, depth)
+      const r = await helios().chats.send(c.id, text, depth, attachments)
       if (!r.ok) {
         if (r.code === 'GEMINI_CONSENT_REQUIRED') {
-          setConsent({ text, depth, message: r.message })
+          setConsent({ text, depth, attachments, message: r.message })
           setState('confirm')
         } else {
           setNotice(r.message)
@@ -194,7 +195,7 @@ export function App() {
     setState('idle')
     if (!yes || !pending || !chatRef.current) return
     await helios().chats.consentGemini(chatRef.current.id)
-    await send(pending.text, pending.depth)
+    await send(pending.text, pending.depth, pending.attachments)
   }
 
   const openChat = async (id: string) => {
@@ -319,7 +320,7 @@ export function App() {
         animation={settings.animation}
         statusText={statusText}
         userName=""
-        onSend={(t, d) => void send(t, d)}
+        onSend={(t, d, a) => void send(t, d, a)}
         onCancel={() => void helios().chats.cancel()}
         onConsent={(y) => void answerConsent(y)}
         onAnswer={answer}

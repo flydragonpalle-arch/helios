@@ -123,6 +123,9 @@ kbd { font-family: 'JetBrains Mono', monospace; font-size: 12px; border: 1px sol
   .stage.is-empty:has(.palette) .orb-wrap { padding-top: 2px; }
   .stage.is-empty:has(.palette) .hello, .stage.is-empty:has(.palette) .hint { display: none; }
   .palette { max-height: 48vh; }
+  .att-tray { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .att-chip { flex: none; max-width: 200px; }
+  .composer { gap: 4px; }
 }
 
 /* Bestätigungen schwarz-weiß; nur Stufe Rot (echtes Geld, Tresor) bleibt rot */
@@ -149,3 +152,21 @@ kbd { font-family: 'JetBrains Mono', monospace; font-size: 12px; border: 1px sol
 /* Im Handy-Browser: volle Höhe auch mit Safari-Leisten, kein Zoom beim Tippen */
 html.is-web, html.is-web body, html.is-web #root { height: 100dvh; }
 html.is-web textarea, html.is-web input { font-size: 16px; }
+
+/* Stufe 8: Anhänge */
+.att-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; color: #bbb; font-size: 18px; display: grid; place-items: center; align-self: flex-end; }
+.att-btn:hover { color: #fff; background: #ffffff12; }
+.att-tray, .att-sent { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.att-sent { margin: 8px 0 0; justify-content: flex-end; }
+.att-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 260px; border: 1px solid #333; border-radius: 10px; padding: 4px 6px 4px 4px; background: #0b0b0b; font-size: 12px; color: #ddd; }
+.att-chip img { width: 34px; height: 34px; object-fit: cover; border-radius: 7px; }
+.att-ic { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: #161616; color: #fff; font-size: 13px; }
+.att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.att-size { color: #777; white-space: nowrap; }
+.att-chip.fehler { border-color: var(--red); color: #ffb3b3; }
+.att-chip.laedt { opacity: 0.7; }
+.att-x { color: #777; padding: 0 4px; }
+.att-x:hover { color: #fff; }
+.att-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #444; border-top-color: #fff; animation: att-spin 0.8s linear infinite; }
+@keyframes att-spin { to { transform: rotate(360deg); } }
+.composer-wrap.is-drag .composer { border-color: #fff; box-shadow: 0 0 0 3px #ffffff22; }

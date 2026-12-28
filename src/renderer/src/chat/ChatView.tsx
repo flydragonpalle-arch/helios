@@ -12,13 +12,15 @@ import { QuizBox, QuizHistory } from '../lernen/Quiz'
 import { CardsBox } from '../lernen/Karteikarten'
 import { MOOD_COLOR, Orb3D, type OrbMood } from '../avatar/Orb3D'
 import { isCommand, parseCommand, suggest, type CommandId } from '../befehle/befehle'
-import type { AnimationLevel } from '../../../shared/types'
+import type { AnimationLevel, Attachment } from '../../../shared/types'
+import { KIND_ICON, sizeText, uploadFile, type PendingFile } from './anhaenge'
 
 const PROVIDER_LABEL: Record<ProviderId, string> = { 'claude-code': 'Claude Code', gemini: 'Gemini' }
 
 export interface PendingConsent {
   text: string
   depth: AnswerDepth
+  attachments?: Attachment[]
   message: string
 }
 
@@ -42,7 +44,7 @@ interface Props {
   interaction: Interaction | null
   consent: PendingConsent | null
   notice: string
-  onSend: (text: string, depth?: AnswerDepth) => void
+  onSend: (text: string, depth?: AnswerDepth, attachments?: Attachment[]) => void
   onCancel: () => void
   onConsent: (yes: boolean) => void
   onAnswer: (id: string, answer: InteractionAnswer) => void
@@ -60,6 +62,19 @@ interface Props {
 
 export function ChatView(p: Props) {
   const [draft, setDraft] = useState('')
+  // Stufe 8: Anhänge, die mit der nächsten Nachricht gehen
+  const [files, setFiles] = useState<PendingFile[]>([])
+  const [drag, setDrag] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const camRef = useRef<HTMLInputElement>(null)
+  const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+  const addFiles = (list: FileList | File[] | null) => {
+    for (const f of Array.from(list ?? []).slice(0, 10)) {
+      void uploadFile(f, (pf) => setFiles((xs) => (xs.some((x) => x.id === pf.id) ? xs.map((x) => (x.id === pf.id ? pf : x)) : [...xs, pf])))
+    }
+  }
+  const ready = files.filter((f) => f.status === 'ok' && f.att).map((f) => f.att!)
+  const uploading = files.some((f) => f.status === 'laedt')
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const messages = p.chat?.messages ?? []
@@ -87,11 +102,12 @@ export function ChatView(p: Props) {
 
   const send = () => {
     const t = draft.trim()
-    if (!t) return
     if (cmdMode) return runCommand()
-    if (p.busy) return
-    p.onSend(t)
+    if ((!t && !ready.length) || p.busy || uploading) return
+    p.onSend(t, 'normal', ready.length ? ready : undefined)
     setDraft('')
+    for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview)
+    setFiles([])
   }
   const empty = messages.length === 0 && !p.streaming && !p.busy
 
@@ -160,7 +176,26 @@ export function ChatView(p: Props) {
         <div ref={endRef} />
       </div>
 
-      <form className="composer-wrap" onSubmit={(e) => { e.preventDefault(); send() }}>
+      <form
+        className={`composer-wrap${drag ? ' is-drag' : ''}`}
+        onSubmit={(e) => { e.preventDefault(); send() }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true) } }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files) }}
+      >
+        {files.length > 0 && (
+          <div className="att-tray">
+            {files.map((f) => (
+              <div key={f.id} className={`att-chip ${f.status}`} title={f.error ?? f.name}>
+                {f.preview ? <img src={f.preview} alt="" /> : <span className="att-ic">{KIND_ICON[f.kind]}</span>}
+                <span className="att-name">{f.status === 'fehler' ? `${f.name}: ${f.error}` : f.name}</span>
+                {f.status === 'laedt' && <span className="att-spin" aria-label="lädt" />}
+                {f.att && <span className="att-size">{sizeText(f.att.size)}</span>}
+                <button type="button" className="att-x" aria-label="Entfernen" onClick={() => setFiles((xs) => xs.filter((x) => x.id !== f.id))}>✕</button>
+              </div>
+            ))}
+          </div>
+        )}
         {cmdMode && (
           <div className="palette" role="listbox" aria-label="Befehle">
             {sugg.length === 0 ? (
@@ -183,6 +218,10 @@ export function ChatView(p: Props) {
           </div>
         )}
         <div className="composer">
+          <input ref={fileRef} type="file" multiple hidden accept="image/*,video/*,audio/*,application/pdf,text/*" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+          <input ref={camRef} type="file" hidden accept="image/*,video/*" capture="environment" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+          <button type="button" className="att-btn" onClick={() => fileRef.current?.click()} aria-label="Datei anhängen" title="Foto, Video, Audio oder Datei anhängen (auch per Drag & Drop)">＋</button>
+          {touch && <button type="button" className="att-btn" onClick={() => camRef.current?.click()} aria-label="Kamera" title="Foto oder Video aufnehmen">◉</button>}
           <textarea
             ref={inputRef}
             data-prompt="true"
@@ -191,6 +230,7 @@ export function ChatView(p: Props) {
             placeholder={p.interaction ? 'Helios wartet auf deine Auswahl oben (Tasten gehen auch)' : p.busy ? 'Helios antwortet … (Befehle mit / gehen trotzdem)' : 'Schreib Helios … oder / für Befehle'}
             aria-label="Nachricht an Helios"
             onChange={(e) => { setDraft(e.target.value); setSel(0) }}
+            onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files) } }}
             onKeyDown={(e) => {
               if (cmdMode && sugg.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault()
@@ -211,7 +251,7 @@ export function ChatView(p: Props) {
           {p.busy && !cmdMode ? (
             <button type="button" className="send stop" onClick={p.onCancel} aria-label="Abbrechen" title="Abbrechen (Esc)">■</button>
           ) : (
-            <button type="submit" className="send" disabled={!draft.trim()} aria-label="Senden">↑</button>
+            <button type="submit" className="send" disabled={(!draft.trim() && !ready.length) || uploading} aria-label="Senden">↑</button>
           )}
         </div>
         <div className="composer-foot">{cmdMode ? '↑↓ wählen · Tab ergänzen · ↵ öffnen · esc leeren' : `HELIOS · ${PROVIDER_LABEL[p.provider]} · ${p.tempo === 'schnell' ? 'schnell' : 'gründlich'} · ${p.projectName}`}</div>
@@ -232,7 +272,12 @@ function MessageRow({ m, isLast, busy, onDepth, onProposal }: {
   if (m.role === 'user') {
     return (
       <div className="msg msg-user">
-        <span className="pr-user">du &gt;</span> <span className="pre">{m.text}</span>
+        <span className="pr-user">du &gt;</span> {m.text && <span className="pre">{m.text}</span>}
+        {(m.attachments ?? []).length > 0 && (
+          <div className="att-sent">
+            {m.attachments!.map((a) => <span key={a.rel} className="att-chip ok" title={a.rel}><span className="att-ic">{KIND_ICON[a.kind]}</span><span className="att-name">{a.name}</span><span className="att-size">{sizeText(a.size)}</span></span>)}
+          </div>
+        )}
       </div>
     )
   }

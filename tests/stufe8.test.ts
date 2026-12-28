@@ -83,3 +83,41 @@ describe('Ganzer Vault', () => {
     expect(parseCommand('/chatgpt')?.cmd.id).toBe('import')
   })
 })
+
+// Anhänge
+import { attachmentLine, attachmentPath, kindOf, saveAttachment } from '../src/main/obsidian/anhaenge'
+import { claudeInput } from '../src/main/gehirn/claudeCode'
+import { conversationFor } from '../src/main/persoenlichkeit/prompt'
+
+describe('Anhänge', () => {
+  it('speichert in Agent/Anhänge/<Monat>/ und lässt nichts außerhalb zu', async () => {
+    const a = await saveAttachment(path.join(dir, 'Agent'), '../../Foto Urlaub.JPG', 'image/jpeg', Buffer.from('jpegdaten').toString('base64'), new Date('2026-12-28T10:00:00Z'))
+    expect(a).toMatchObject({ kind: 'bild', mime: 'image/jpeg', size: 9 })
+    expect(a.rel).toMatch(/^Agent\/Anhänge\/2026-12\/2026-12-28 Foto Urlaub [0-9a-f]{6}\.jpg$/)
+    expect(await readFile(attachmentPath(dir, a.rel), 'utf8')).toBe('jpegdaten')
+    expect(() => attachmentPath(dir, 'Agent/Anhänge/../Privat/x.md')).toThrow()
+    expect(() => attachmentPath(dir, 'Privat/x.md')).toThrow()
+    await expect(saveAttachment(path.join(dir, 'Agent'), 'x', 'image/png', '')).rejects.toThrow(/Leer/)
+    expect(kindOf('audio/mp4')).toBe('audio')
+    expect(kindOf('video/quicktime')).toBe('video')
+    expect(attachmentLine(a)).toContain('Foto/Bild')
+  })
+
+  it('Claude bekommt Fotos als Bild, sonst bleibt alles Text', async () => {
+    const img = path.join(dir, 'a.png')
+    await writeFile(img, Buffer.from([137, 80, 78, 71]))
+    const r = await claudeInput('Was siehst du?', [{ path: img, mime: 'image/png', kind: 'bild', name: 'a.png' }, { path: img, mime: 'image/heic', kind: 'bild', name: 'b.heic' }])
+    expect(r.json).toBe(true)
+    const line = JSON.parse(r.stdin)
+    expect(line.message.content[0]).toMatchObject({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw==' } })
+    expect(line.message.content[1].text).toContain('b.heic: Bildformat image/heic')
+    expect(await claudeInput('Hallo')).toEqual({ stdin: 'Hallo', json: false, notes: [] })
+  })
+
+  it('Verlauf nennt Anhänge, auch ohne Text', () => {
+    const att = { name: 'Sprachnotiz.m4a', mime: 'audio/mp4', size: 2048, kind: 'audio' as const, rel: 'Agent/Anhänge/2026-12/x.m4a' }
+    const conv = conversationFor([{ id: '1', role: 'user', text: '', createdAt: '', attachments: [att] }])
+    expect(conv).toHaveLength(1)
+    expect(conv[0].text).toBe('[Anhang: Audio „Sprachnotiz.m4a“, 2 KB, gespeichert in Obsidian unter Agent/Anhänge/2026-12/x.m4a]')
+  })
+})
